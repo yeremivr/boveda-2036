@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>La Bóveda del 2036</title>
+<link rel="stylesheet" href="lib/fonts.css">
+<link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+<!-- ============ PANTALLA (proyector) ============ -->
+<div id="pantalla" class="app" hidden>
+  <header class="top">
+    <div class="marca">
+      <h1>La Bóveda del 2036</h1>
+      <p>Harvest Now, Decrypt Later · demostración con criptografía real</p>
+    </div>
+    <div class="reloj">
+      <span class="lbl">Año</span>
+      <b id="anio">2026</b>
+      <span class="crqc" id="crqcTxt">CRQC en 2036 · z = 10</span>
+    </div>
+    <div class="sala">
+      <button id="btnSala" class="btn ghost">📱 Abrir sala para celulares</button>
+      <div id="salaInfo" class="salaInfo" hidden>
+        <span>Sala <b id="salaCod">----</b></span>
+        <span><b id="salaN">0</b> conectados</span>
+        <button id="btnQR" class="btn mini">QR</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="medio">
+    <section class="panel boveda">
+      <div class="phead">
+        <h2>Bóveda del espía</h2>
+        <span id="contador" class="dim">0 sobres capturados</span>
+      </div>
+      <div id="vacio" class="vacio">
+        <div class="vacioIco">🗄️</div>
+        <p>La bóveda está vacía.<br>Escribe un secreto abajo, carga ejemplos o abre la sala para los celulares.</p>
+      </div>
+      <div id="tarjetas" class="tarjetas"></div>
+      <p class="pista dim">Toca un sobre para verlo con <b>Rayos X</b>.</p>
+    </section>
+
+    <section class="panel mosca">
+      <div class="phead">
+        <h2>Desigualdad de Mosca</h2>
+        <span class="dim"><b id="enRiesgo">6</b> de 10 sistemas llegan tarde</span>
+      </div>
+      <p class="formula">x + y &gt; z <span>→ la información quedará expuesta</span></p>
+      <div id="mosca" class="moscaRows"></div>
+      <div class="eje" id="eje"></div>
+      <div class="leyenda">
+        <span><i class="l rojo"></i>En riesgo</span>
+        <span><i class="l verde"></i>A tiempo</span>
+        <span><i class="l gris"></i>Sin algoritmos rotos</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controles">
+    <form id="formLocal" class="escribir" autocomplete="off">
+      <input id="alias" maxlength="16" placeholder="Alias" aria-label="Alias">
+      <input id="secreto" maxlength="60" placeholder="Escribe un secreto…" aria-label="Secreto">
+      <button class="btn">Guardar 🔒</button>
+      <button type="button" id="btnEjemplos" class="btn ghost">Ejemplos</button>
+    </form>
+    <div class="tiempo">
+      <div class="zs" role="group" aria-label="Escenario">
+        <button class="z" data-z="5">z 5</button>
+        <button class="z on" data-z="10">z 10</button>
+        <button class="z" data-z="15">z 15</button>
+      </div>
+      <input type="range" id="slider" min="2026" max="2046" step="1" value="2026" aria-label="Año">
+      <button id="btnViajar" class="btn rojo">Viajar al CRQC ⏩</button>
+      <button id="btnReset" class="btn ghost" title="Volver a 2026">↺</button>
+    </div>
+  </footer>
+
+  <!-- Momento cuántico -->
+  <div id="flash" class="flash" hidden>
+    <div class="flashIn">
+      <span id="flashAnio">2036</span>
+      <h3>Llega el computador cuántico</h3>
+      <p>El espía ejecuta el algoritmo de Shor sobre todo lo que guardó…</p>
+    </div>
+  </div>
+
+  <!-- QR -->
+  <div id="modalQR" class="modal" hidden>
+    <div class="caja qrCaja">
+      <button class="cerrar" data-cerrar>✕</button>
+      <h3>Escanea y guarda un secreto</h3>
+      <div id="qr" class="qr"></div>
+      <p class="url" id="qrUrl"></p>
+      <p id="qrAviso" class="aviso" hidden></p>
+    </div>
+  </div>
+
+  <!-- RAYOS X -->
+  <div id="modalRX" class="modal" hidden>
+    <div class="caja rx">
+      <button class="cerrar" data-cerrar>✕</button>
+      <div class="rxHead">
+        <h3>Rayos X · <span id="rxAlias"></span></h3>
+        <label class="verCodigo"><input type="checkbox" id="chkCodigo"> Ver el código</label>
+        <button id="btnReplay" class="btn mini">▶ Reproducir</button>
+      </div>
+      <div class="carril" id="carrilA"></div>
+      <div class="carril" id="carrilB"></div>
+      <p class="rxNota dim">Valores reales de este sobre, calculados en tu navegador. El ataque usa un oráculo de Shor simulado, como en el experimento E4 del informe.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CELULAR (público) ============ -->
+<div id="celular" class="cel" hidden>
+  <h1>La Bóveda del 2036</h1>
+  <p class="dim">Tu secreto se cifra <b>en este celular</b> con dos candados. A la pantalla solo llega el sobre cerrado.</p>
+  <p id="celEstado" class="estado">Conectando con la pantalla…</p>
+  <form id="formCel" autocomplete="off">
+    <label>Alias<input id="celAlias" maxlength="16" placeholder="Ej. Ana"></label>
+    <label>Tu secreto (máx. 60)<input id="celSecreto" maxlength="60" placeholder="Algo que no quieras que se sepa en 2036"></label>
+    <button class="btn" id="celBtn" disabled>Guardar en la bóveda 🔒</button>
+  </form>
+  <div id="celOk" class="celOk" hidden>
+    <h2>✅ Enviado cifrado</h2>
+    <div class="sobres">
+      <div><span>Candado de hoy</span><b id="celB1">–</b></div>
+      <div><span>Post-cuántico</span><b id="celB2">–</b></div>
+    </div>
+    <p>Ahora mira la pantalla. 👀</p>
+    <button class="btn ghost" id="celOtro">Enviar otro</button>
+  </div>
+</div>
+
+<script src="lib/gsap.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
