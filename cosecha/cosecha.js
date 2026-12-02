@@ -441,7 +441,7 @@ async function modoCelular(sala) {
     M.sis = s;
     $('cSisId').textContent = s[0]; $('cSisNom').textContent = s[1];
     $('cX').textContent = s[2]; $('cY').textContent = s[3];
-    $('fEntrar').hidden = true; $('cJuego').hidden = false;
+    $('fEntrar').hidden = true; if (!M.terminado) $('cJuego').hidden = false;
     pintar();
   });
   R.on('estado', d => {
@@ -514,6 +514,7 @@ async function modoCelular(sala) {
   }
 
   function veredicto(d) {
+    M.terminado = true;
     $('cJuego').hidden = true;
     const v = $('cVer'); v.hidden = false; v.className = 'ver ' + d.tipo;
     $('vAnio').textContent = `Q-Day · ${d.z}`;
