@@ -16,7 +16,10 @@ PLAN B
 - Para quitar un sobre inapropiado: pasa el mouse encima y presiona ✕. Las groserías comunes se tapan con ***.
 
 CELULARES
-- Necesitan la versión publicada en internet (GitHub Pages). Luego se pone esa dirección en URL_PUBLICA (app.js).
+- Versión publicada: https://yeremivr.github.io/boveda-2036/
+- Para que los celulares participen, abre ESA dirección en la laptop del proyector (necesita internet),
+  presiona "Abrir sala para celulares" y que escaneen el QR.
+- Sin internet, usa INICIAR.bat (todo funciona menos los celulares).
 
 TECNOLOGÍA (todo open source, sin servidor)
 - ML-KEM-768 (FIPS 203): @noble/post-quantum 0.7.1 (MIT)
