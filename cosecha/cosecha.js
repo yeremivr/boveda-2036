@@ -1,16 +1,7 @@
 import { crearReceptor, sellarClasico, sellarHibrido, bytes, valido, shorClasico, shorHibrido, soportaX25519, hex, deB64 } from './cripto.js';
 import { abrirSala, SERVIDORES } from './red.js';
 
-/* ===== Datos del TB2 (Tabla 1): x = años que el dato debe seguir secreto, y = años de migración ===== */
-const SISTEMAS = [
-  ['S01', 'Portal web y API', 10, 2, true], ['S02', 'VPN sede–datos', 15, 4, true],
-  ['S03', 'Correo cifrado', 20, 5, true], ['S04', 'Respaldos nube', 20, 3, true],
-  ['S05', 'Base de datos', 10, 1, false], ['S06', 'Firma documentos', 20, 5, true],
-  ['S07', 'Firma de código', 10, 4, true], ['S08', 'SSH admin', 5, 1, true],
-  ['S09', 'Tokens app', 1, 2, true], ['S10', 'Registros', 10, 1, false]
-];
-const JUGABLES = SISTEMAS.filter(s => s[4]); // S05 y S10 no usan clave pública vulnerable
-const A0 = 2026, COLS = 16;                  // columnas 2026 … 2041 (z hasta 15)
+const A0 = 2026, Z = 2036; // z = 10, como en el TB2
 const PROHIBIDAS = ['conchatumadre', 'ctm', 'csm', 'puta', 'mierda', 'idiota', 'estupid', 'estúpid', 'imbecil', 'imbécil', 'cojud', 'huevon', 'huevón', 'pendej', 'marica', 'carajo', 'verga', 'chucha'];
 const limpiar = (s, n) => {
   let t = String(s ?? '').replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -25,6 +16,9 @@ const ALFA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const azar = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => ALFA[b % ALFA.length]).join('');
 const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
 const leer = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const hora = d => d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+const fecha = d => d.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+const xTxt = x => x >= 99 ? 'para siempre' : x === 1 ? '1 año' : `${x} años`;
 
 const P = new URLSearchParams(location.hash.slice(1));
 if (P.get('s')) modoCelular(P.get('s').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
@@ -35,305 +29,153 @@ else modoPantalla();
 /* =================================================================== */
 async function modoPantalla() {
   $('pantalla').hidden = false;
-  if (!(await soportaX25519())) { $('vacioM').textContent = 'Este navegador no soporta X25519. Usa Chrome, Edge, Firefox o Safari actualizados.'; return; }
+  if (!(await soportaX25519())) { $('vacio').textContent = 'Este navegador no soporta X25519. Usa Chrome, Edge, Firefox o Safari actualizados.'; return; }
 
   const rx = await crearReceptor();
   const sala = azar(4);
   $('salaCod').textContent = sala;
-  const urlBroker = new URLSearchParams(location.search).get('broker'); // solo para pruebas locales
+  const urlBroker = new URLSearchParams(location.search).get('broker'); // solo pruebas locales
+  const G = { fase: 'captura', ronda: 1, filas: [], porId: new Map(), n: 0, leg: 0, red: null, destino: 'sin servidor', bots: 0, ocupado: false };
 
-  const G = {
-    fase: 'lobby', anio: A0, zModo: '10', z: A0 + 10, vel: 3000,
-    gente: new Map(), orden: [], paq: 0, bytes: 0, timer: null, pausa: false, red: null, bots: 0
-  };
-  const zDe = m => m === '?' ? A0 + 5 + Math.floor(Math.random() * 8) /* 2031–2038 */ : A0 + +m;
-
-  /* ---------- matriz ---------- */
-  const grid = $('grid');
-  grid.style.setProperty('--n', COLS);
-  const hd = ['Persona', 'Sis.', 'Estado'].map((t, i) => {
-    const d = document.createElement('div'); d.className = 'hd lft'; d.textContent = t; grid.appendChild(d); return d;
-  });
-  const hdAnios = [];
-  for (let i = 0; i < COLS; i++) {
-    const d = document.createElement('div'); d.className = 'hd'; d.textContent = String(A0 + i).slice(2); grid.appendChild(d); hdAnios.push(d);
-  }
-  hd[0].title = 'Haz clic en un nombre para ocultarlo';
-
+  /* ---------- filas de la captura ---------- */
+  const filas = $('filas');
   function alto() {
-    const h = grid.parentElement.clientHeight - 28, n = Math.max(1, G.orden.length);
-    grid.style.setProperty('--fila', Math.max(11, Math.min(30, Math.floor(h / n) - 3)) + 'px');
+    const h = filas.clientHeight, n = Math.max(1, G.filas.length);
+    filas.style.setProperty('--fila', Math.max(24, Math.min(46, Math.floor(h / n))) + 'px');
   }
   addEventListener('resize', alto);
 
-  function pintarCabecera() {
-    hdAnios.forEach((d, i) => {
-      const a = A0 + i;
-      d.classList.toggle('ahora', G.fase === 'cosecha' && a === G.anio);
-      d.classList.toggle('qd', G.fase !== 'lobby' && G.fase !== 'cosecha' && a === G.z);
-    });
-    const b = $('anio');
-    b.textContent = G.anio;
-    b.classList.toggle('qd', G.fase === 'qday' || G.fase === 'fin');
-    $('zTxt').textContent = G.zModo === '?' && G.fase !== 'qday' && G.fase !== 'fin'
-      ? 'Q-Day · z = ? · nadie sabe cuándo' : `Q-Day · z = ${G.z - A0} · ${G.z}`;
-  }
-
-  function filaNueva(p) {
-    const nom = document.createElement('div');
-    nom.className = 'nom nueva';
-    nom.textContent = p.nombre;
-    if (p.bot) { const s = document.createElement('small'); s.textContent = 'práctica'; nom.appendChild(s); }
-    nom.title = 'Clic para ocultar';
-    nom.addEventListener('click', () => { p.oculto = !p.oculto; nom.classList.toggle('oculto', p.oculto); });
-    const sis = document.createElement('div'); sis.className = 'sis nueva'; sis.textContent = p.sis[0];
-    sis.title = `${p.sis[1]} · x = ${p.sis[2]} · y = ${p.sis[3]}`;
-    const est = document.createElement('div'); est.className = 'est nueva';
-    const celdas = [];
-    for (let i = 0; i < COLS; i++) { const c = document.createElement('div'); c.className = 'cel fut'; celdas.push(c); }
-    grid.append(nom, sis, est, ...celdas);
-    Object.assign(p, { elNom: nom, elEst: est, celdas });
-    pintarEstado(p);
-  }
-  function pintarEstado(p) {
-    const e = p.elEst;
-    if (p.migListo !== null && G.anio >= p.migListo) { e.className = 'est pq'; e.textContent = `ML-KEM desde ${p.migListo}`; }
-    else if (p.migInicio !== null) { e.className = 'est mig'; e.textContent = `migrando → ${p.migListo}`; }
-    else { e.className = 'est'; e.textContent = 'clásico'; }
-  }
-
-  /* ---------- feed del espía ---------- */
-  const feed = $('feed');
-  function alFeed(li) { feed.prepend(li); while (feed.children.length > 40) feed.lastChild.remove(); }
-  function feedPaquete(p, anio, modo, paquete, b) {
+  function celda(t, cl = '') { const s = document.createElement('span'); s.textContent = t; if (cl) s.className = cl; return s; }
+  function capturar(d, bot = false) {
+    if (G.fase !== 'captura') return null;
+    const clave = d.id + ':' + G.ronda;
+    if (G.porId.has(clave) || G.filas.length >= 150) return null;
+    const modo = G.ronda === 1 ? 'c' : 'h';
+    if (d.modo !== modo || !valido(d.paquete, modo)) return null;
+    const ahora = new Date();
+    const f = {
+      id: d.id, bot, n: ++G.n, nombre: limpiar(d.nombre, 16) || 'anónimo', equipo: limpiar(d.equipo, 40) || 'desconocido',
+      x: [1, 5, 20, 99].includes(+d.x) ? +d.x : 20, modo, paquete: d.paquete, t: ahora, b: bytes(d.paquete), oculto: false, res: null
+    };
+    const el = document.createElement('div');
+    el.className = 'fila nueva' + (modo === 'h' ? ' pq' : '');
+    f.cont = celda(hex(deB64(d.paquete.c), 22) + '…', 'cont');
+    el.append(celda(f.n, 'num'), celda(hora(ahora), 'mono'), celda(f.nombre, 'org'), celda(f.equipo, 'dim'),
+      celda(G.destino, 'dim mono'), celda(modo === 'h' ? 'WSS · ML-KEM-768' : 'WSS · X25519', modo === 'h' ? 'proto pq' : 'proto'),
+      celda(num(f.b), 'der mono'), f.cont);
+    el.title = 'Clic para ocultar esta fila';
+    el.addEventListener('click', () => { f.oculto = !f.oculto; el.classList.toggle('oculto', f.oculto); });
+    f.el = el;
+    filas.prepend(el);
+    G.filas.push(f); G.porId.set(clave, f);
+    $('vacio').hidden = true;
+    $('nCap').textContent = G.filas.length; $('nCola').textContent = G.filas.length;
     const li = document.createElement('li');
-    const a = document.createElement('span'); a.textContent = anio;
-    const t = document.createElement('span');
-    const quien = document.createElement('b'); quien.textContent = p.nombre;
-    const alg = document.createElement('span'); alg.className = modo === 'h' ? 'pq' : 'x'; alg.textContent = modo === 'h' ? ' ML-KEM ' : ' X25519 ';
-    t.append(quien, alg, `${num(b)} B · ${hex(deB64(paquete.c), 6)}…`);
-    li.append(a, t);
-    alFeed(li);
-  }
-
-  /* ---------- participantes ---------- */
-  let turno = Math.floor(Math.random() * JUGABLES.length);
-  function registrar(id, nombre, bot = false) {
-    let p = G.gente.get(id);
-    if (!p) {
-      if (G.gente.size >= 120) return null;
-      const sis = JUGABLES[turno++ % JUGABLES.length];
-      p = { id, nombre: limpiar(nombre, 16) || 'Anónimo', sis, bot, migInicio: null, migListo: null, celdas: [], paquetes: new Map(), oculto: false, texto: null };
-      G.gente.set(id, p); G.orden.push(p);
-      filaNueva(p);
-      $('vacioM').hidden = true;
-      alto();
-      const li = document.createElement('li');
-      li.textContent = p.nombre;
-      const s = document.createElement('small'); s.textContent = `${sis[0]} · ${sis[1]}`; li.appendChild(s);
-      $('cola').prepend(li);
-      contarGente();
-    }
-    if (!bot) G.red?.send('asig/' + id, { sis: p.sis[0], nom: p.sis[1], x: p.sis[2], y: p.sis[3], nombre: p.nombre }, { retener: true, qos: 1 });
-    return p;
-  }
-  function contarGente() { $('nGente').textContent = G.gente.size; $('nCola').textContent = G.gente.size; }
-
-  function migracion(p, inicio) {
-    if (p.migInicio !== null || G.fase === 'qday' || G.fase === 'fin') return;
-    inicio = Math.max(A0, Math.min(G.anio, +inicio || G.anio));
-    p.migInicio = inicio; p.migListo = inicio + p.sis[3];
-    pintarEstado(p);
-  }
-
-  async function recibirPaquete(p, anio, modo, paquete) {
-    if (G.fase !== 'cosecha' || anio !== G.anio || p.paquetes.has(anio)) return;
-    if (!valido(paquete, modo)) return;
-    const i = anio - A0; if (i < 0 || i >= COLS) return;
-    const b = bytes(paquete);
-    p.paquetes.set(anio, { modo, paquete });
-    G.paq++; G.bytes += b;
-    const c = p.celdas[i]; c.className = 'cel ' + modo + ' pop';
-    $('nPaq').textContent = num(G.paq);
-    $('kb').textContent = (G.bytes / 1024).toFixed(1).replace('.', ',');
-    feedPaquete(p, anio, modo, paquete, b);
-  }
-
-  /* ---------- tiempo ---------- */
-  function publicarEstado() {
-    G.red?.send('estado', { fase: G.fase, anio: G.anio, sala }, { retener: true, qos: 1 });
-  }
-  function marcarFaltas(anio) {
-    const i = anio - A0;
-    for (const p of G.orden) if (!p.paquetes.has(anio) && p.celdas[i]) p.celdas[i].className = 'cel falta';
-  }
-  function tic() {
-    if (G.pausa || G.fase !== 'cosecha') return;
-    G.timer = setTimeout(() => {
-      if (G.pausa || G.fase !== 'cosecha') return;
-      marcarFaltas(G.anio);
-      G.anio++;
-      for (const p of G.orden) pintarEstado(p);
-      if (G.anio >= G.z) return qday();
-      pintarCabecera(); publicarEstado(); bots(); tic();
-    }, G.vel);
-  }
-  function iniciar() {
-    if (G.fase === 'lobby') {
-      cerrarQR();
-      G.fase = 'cosecha'; G.anio = A0; G.z = zDe(G.zModo);
-      document.querySelectorAll('.z').forEach(b => b.disabled = true);
-      $('btnIniciar').textContent = 'Pausa ❚❚';
-      $('espiaEstado').textContent = 'guardando';
-      pintarCabecera(); publicarEstado(); bots(); tic();
-    } else if (G.fase === 'cosecha') {
-      G.pausa = !G.pausa;
-      $('btnIniciar').textContent = G.pausa ? 'Continuar ▶' : 'Pausa ❚❚';
-      if (!G.pausa) tic(); else clearTimeout(G.timer);
-    } else if (G.fase === 'fin') mostrarFinal();
+    li.append(celda(f.nombre), celda(f.equipo));
+    $('cola').prepend(li);
+    alto();
+    if (!bot) G.red?.send('cap/' + d.id, { ronda: G.ronda, hora: hora(ahora), fecha: fecha(ahora), destino: G.destino, bytes: f.b, n: f.n, hexa: hex(deB64(d.paquete.c), 16) }, { retener: true, qos: 1 });
+    return f;
   }
 
   /* ---------- Q-Day ---------- */
   async function qday() {
-    clearTimeout(G.timer);
-    G.fase = 'qday';
-    pintarCabecera(); publicarEstado();
-    $('btnIniciar').disabled = true;
-    $('flashAnio').textContent = G.z;
-    const f = $('flash'); f.hidden = false;
-    gs.fromTo(f.querySelector('.flashIn'), { scale: .7, opacity: 0 }, { scale: 1, opacity: 1, duration: .7, ease: 'expo.out' });
-    await esperar(3200);
-    await gs.to(f, { opacity: 0, duration: .4 });
-    f.hidden = true; f.style.opacity = '';
-    $('espiaEstado').textContent = 'descifrando';
-    $('espiaNota').textContent = `Shor entrega la llave privada X25519. Cada paquete clásico se abre. ML-KEM no tiene atajo cuántico conocido.`;
+    if (G.fase !== 'captura' || G.ocupado) return;
+    G.ocupado = true; G.fase = 'qday';
+    cerrarQR(); publicar();
+    $('recTxt').textContent = 'captura cerrada · ' + G.filas.length + ' paquetes';
+    $('rec').classList.add('parado');
+    const v = $('viaje'), va = $('viajeAnio');
+    $('viajeTit').style.opacity = 0; $('viajeTxt').style.opacity = 0;
+    v.hidden = false; va.textContent = A0;
+    await gs.fromTo(v, { opacity: 0 }, { opacity: 1, duration: .5 });
+    const o = { a: A0 };
+    await gs.to(o, { a: Z, duration: 2.6, ease: 'power2.in', onUpdate: () => { va.textContent = Math.round(o.a); } });
+    va.classList.add('qd');
+    await gs.to(['#viajeTit', '#viajeTxt'], { opacity: 1, duration: .5, stagger: .25 });
+    await esperar(1700);
+    await gs.to(v, { opacity: 0, duration: .5 });
+    v.hidden = true; va.classList.remove('qd');
+    const b = $('anio'); b.textContent = Z; b.classList.add('qd');
 
-    const privX = rx.x.priv, z = G.z;
-    const barrido = $('barrido'); barrido.hidden = false;
-    const r0 = grid.getBoundingClientRect();
-    for (let a = A0; a < z; a++) {
-      const i = a - A0, h = hdAnios[i].getBoundingClientRect();
-      barrido.style.left = (h.left - r0.left + h.width / 2) + 'px';
-      for (const p of G.orden) {
-        const q = p.paquetes.get(a); if (!q) continue;
-        const c = p.celdas[i];
-        if (q.modo === 'c') {
-          let texto;
-          try { texto = await shorClasico(q.paquete, privX); } catch { c.className = 'cel falta'; continue; }
-          const vigente = a + p.sis[2] > z; // Mosca por paquete: ¿el secreto aún vale en el Q-Day?
-          q.res = vigente ? 'leido' : 'expirado';
-          c.className = 'cel ' + q.res + ' pop';
-          if (!p.texto) {
-            p.texto = limpiar(texto, 60);
-            if (vigente) revelar(p, a);
-          }
-        } else {
-          q.res = 'sellado';
-          q.error = await shorHibrido(q.paquete, privX);
-          c.className = 'cel sellado pop';
-        }
+    let pausa = 700;
+    for (const f of G.filas) {
+      f.el.classList.add('foco');
+      if (f.modo === 'c') {
+        let texto;
+        try { texto = await shorClasico(f.paquete, rx.x.priv); } catch { f.el.classList.remove('foco'); continue; }
+        const vigente = A0 + f.x > Z; // Mosca con y = 0: ¿el dato aún debía ser secreto en el Q-Day?
+        f.res = vigente ? 'leido' : 'caduco';
+        f.cont.textContent = f.oculto ? '[oculto por el presentador]' : '“' + limpiar(texto, 70) + '”';
+        f.el.classList.add(f.res);
+        if (vigente) { G.leg++; $('nLeg').textContent = G.leg; }
+        else f.cont.textContent += `  · pidió ${xTxt(f.x)}, ya caducó`;
+      } else {
+        f.res = 'sellado';
+        f.error = await shorHibrido(f.paquete, rx.x.priv);
+        f.cont.textContent = `sellado · AES-GCM: ${f.error} · Shor no resuelve ML-KEM`;
+        f.el.classList.add('sellado');
       }
-      await esperar(Math.max(260, 2600 / (z - A0)));
+      if (!f.bot) G.red?.send('ver/' + f.id, { ronda: G.ronda, res: f.res, z: Z, x: f.x, hora: hora(f.t), fecha: fecha(f.t) }, { retener: true, qos: 1 });
+      await esperar(pausa);
+      f.el.classList.remove('foco');
+      pausa = Math.max(110, pausa * .86);
     }
-    barrido.hidden = true;
-    for (const p of G.orden) veredicto(p, z);
-    G.fase = 'fin';
-    $('btnIniciar').disabled = false;
-    $('btnIniciar').textContent = 'Veredicto (F)';
-    $('espiaEstado').textContent = 'terminó';
-  }
-  function revelar(p, anio) {
-    const li = document.createElement('li'); li.className = 'rev';
-    const n = document.createElement('b'); n.textContent = p.nombre + ' ';
-    const q = document.createElement('q'); q.textContent = p.oculto ? '••••••••' : p.texto;
-    const s = document.createElement('small'); s.textContent = `${p.sis[0]} ${p.sis[1]} · cosechado en ${anio} · vigente ${p.sis[2]} años`;
-    li.append(n, q, s);
-    alFeed(li);
-  }
-  function resumen(p, z) {
-    let leidos = 0, expirados = 0, sellados = 0, primero = null, ultimo = null;
-    for (const [a, q] of p.paquetes) {
-      if (q.res === 'leido') { leidos++; primero = primero === null ? a : Math.min(primero, a); ultimo = ultimo === null ? a : Math.max(ultimo, a); }
-      else if (q.res === 'expirado') expirados++;
-      else if (q.res === 'sellado') sellados++;
-    }
-    const migro = p.migListo !== null && p.migListo < z ? p.migListo : null;
-    const tipo = leidos === 0 ? 'salvo' : migro ? 'tarde' : 'leido';
-    return { leidos, expirados, sellados, primero, ultimo, migro, tipo };
-  }
-  function veredicto(p, z) {
-    p.res = resumen(p, z);
-    if (!p.bot) G.red?.send('ver/' + p.id, { z, ...p.res, x: p.sis[2], y: p.sis[3], sis: p.sis[0] }, { retener: true, qos: 1 });
+    $('recTxt').textContent = G.ronda === 1 ? `descifrado en ${Z}` : `intento de descifrado en ${Z}`;
+    const r = $('remate');
+    r.textContent = G.ronda === 1
+      ? 'Nadie rompió el cifrado en 2026. Solo se guardó.'
+      : 'Mismo ataque, mismo año. Con ML-KEM-768 no se pudo leer nada.';
+    r.hidden = false;
+    gs.fromTo(r, { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .8 });
+    G.fase = 'fin'; G.ocupado = false;
+    publicar();
   }
 
-  /* ---------- veredicto en pantalla ---------- */
-  function mostrarFinal() {
-    const z = G.z, todos = G.orden;
-    const exp = todos.filter(p => p.res?.leidos > 0).length;
-    let lei = 0, sel = 0;
-    todos.forEach(p => { lei += p.res?.leidos || 0; sel += p.res?.sellados || 0; });
-    $('fZ').textContent = z;
-    $('fSub').textContent = `z = ${z - A0} años · ${todos.length} personas · cada año duró ${G.vel / 1000} s`;
-    $('fExp').textContent = `${exp}/${todos.length}`;
-    $('fPaq').textContent = num(G.paq);
-    $('fLei').textContent = num(lei);
-    $('fSel').textContent = num(sel);
-    const tb = $('fTabla'); tb.innerHTML = '';
-    for (const [id, nom, x, y, shor] of SISTEMAS) {
-      const tr = document.createElement('tr');
-      const del = todos.filter(p => p.sis[0] === id);
-      const e = del.filter(p => p.res?.leidos > 0).length;
-      const zz = z - A0, riesgo = shor && x + y > zz;
-      const celdas = [
-        [`${id} ${nom}`, ''], [x, 'm'], [y, 'm'], [x + y, 'm'],
-        [!shor ? 'sin clave pública vulnerable' : riesgo ? `${x + y} > ${zz} · en riesgo` : `${x + y} ≤ ${zz} · a tiempo si migra ya`, !shor ? 'g' : riesgo ? 'r' : 'v'],
-        [!shor ? '—' : del.length ? `${e} de ${del.length} leídos` : 'nadie', !del.length ? 'g' : e ? 'r' : 'v']
-      ];
-      for (const [t, cl] of celdas) { const td = document.createElement('td'); td.textContent = t; if (cl) td.className = cl; tr.appendChild(td); }
-      tb.appendChild(tr);
-    }
-    $('fReal').textContent = G.red
-      ? `Esto no fue simulado: todo el tráfico de este juego viajó por ${G.red.servidor.nombre}, un servidor público. Cualquiera en el mundo podía guardarlo, igual que el espía. Solo el oráculo de Shor es simulado, como en el experimento E4.`
-      : 'Esta ronda fue local, con participantes de práctica. Solo el oráculo de Shor es simulado, como en el experimento E4.';
+  /* ---------- ronda 2 ---------- */
+  function ronda2() {
+    if (G.fase !== 'fin' || G.ronda !== 1) return;
+    G.ronda = 2; G.fase = 'captura'; G.filas = []; G.leg = 0;
+    filas.innerHTML = ''; $('cola').innerHTML = '';
+    $('nCap').textContent = 0; $('nLeg').textContent = 0; $('nCola').textContent = 0;
+    $('remate').hidden = true;
+    const b = $('anio'); b.textContent = A0; b.classList.remove('qd');
+    $('rec').classList.remove('parado'); $('recTxt').textContent = 'capturando tráfico · ronda 2';
+    $('bajada').innerHTML = 'Contenido cifrado con <b>X25519 + ML-KEM-768</b> (híbrido, FIPS 203). Visible sin descifrar: <b>origen, equipo, hora, destino y tamaño</b>.';
+    $('vacio').hidden = false; $('vacio').textContent = 'Ronda 2 · esperando tráfico post-cuántico…';
+    $('qrPaso').textContent = 'Ronda 2 · ahora con candado post-cuántico';
+    publicar();
+    if (G.bots) llegarBots(Math.min(G.bots, 12));
+  }
+
+  /* ---------- cierre ---------- */
+  function cierre() {
+    $('fReal').textContent = (G.red
+      ? `Todo el tráfico de esta demostración pasó por ${G.destino}, un servidor MQTT público. Cifrado real en cada celular; lo único simulado es el oráculo de Shor (experimento E4). `
+      : 'Ronda local con participantes de práctica. Lo único simulado es el oráculo de Shor (experimento E4). ')
+      + 'Fuentes: Gidney (2025) arXiv:2505.15917 · NIST IR 8547 (2026) · Cloudflare (2026) · Signal SPQR (2025) · Apple PQ3 (2024) · Europol (2024).';
     $('final').hidden = false;
   }
 
-  /* ---------- participantes de práctica (plan B sin internet) ---------- */
+  /* ---------- práctica (plan B sin internet) ---------- */
   const BOTS = [
-    ['Valeria', 'Mi contraseña del correo es Valeria.2026'], ['Diego', 'Mi número de cuenta es 191-2847-563'],
-    ['Camila', 'Mi diagnóstico médico es confidencial'], ['Mateo', 'El contrato con el proveedor vence en 2040'],
-    ['Lucía', 'Me gusta alguien de este salón'], ['Sebastián', 'La clave de la VPN es Sede#Lima'],
-    ['Daniela', 'Mi DNI escaneado está en el drive'], ['Joaquín', 'El examen final tiene 5 preguntas'],
-    ['Fernanda', 'La llave SSH de producción es id_ed25519'], ['Rodrigo', 'Voy a renunciar en marzo'],
-    ['Ximena', 'La fórmula secreta está en el anexo B'], ['Gabriel', 'Mi PIN es 4831']
+    ['Valeria', 'Repetí un curso y mis papás no saben', 20, 'Android 14 · Chrome'], ['Diego', 'Copié en la PC2 de Física', 5, 'iPhone · iOS 18 · Safari'],
+    ['Camila', 'Estoy buscando otro trabajo', 1, 'Android 13 · Samsung Internet'], ['Mateo', 'Mi diagnóstico médico es reservado', 99, 'Android 15 · Brave'],
+    ['Lucía', 'Me gusta alguien de este salón', 20, 'iPhone · iOS 17 · Safari'], ['Sebastián', 'Voy a renunciar en marzo', 5, 'Android 14 · Chrome'],
+    ['Daniela', 'Le debo plata a medio salón', 20, 'Android 12 · Chrome'], ['Joaquín', 'No leí nada para hoy', 1, 'iPhone · iOS 18 · Safari'],
+    ['Fernanda', 'Tengo una segunda cuenta de Instagram', 99, 'Android 14 · Chrome'], ['Rodrigo', 'El TB2 lo terminé a las 4 a. m.', 1, 'Android 15 · Chrome'],
+    ['Ximena', 'Sé quién rompió el proyector', 20, 'iPhone · iOS 17 · Safari'], ['Gabriel', 'Mi contraseña tiene el nombre de mi perro', 99, 'Android 13 · Chrome']
   ];
-  const planBot = new Map();
-  $('btnBots').addEventListener('click', () => {
-    if (G.fase === 'qday' || G.fase === 'fin') return;
-    for (let k = 0; k < 6; k++) {
-      const [n, t] = BOTS[G.bots % BOTS.length];
-      const id = 'bot' + G.bots++;
-      const p = registrar(id, n + (G.bots > BOTS.length ? ' ' + Math.ceil(G.bots / BOTS.length) : ''), true);
-      if (!p) break;
-      const r = Math.random();
-      planBot.set(id, { texto: t, migra: r < .35 ? A0 + Math.floor(Math.random() * 2) : r < .7 ? A0 + 2 + Math.floor(Math.random() * 6) : null });
-    }
-    if (G.fase === 'cosecha') bots();
-  });
-  function bots() {
-    if (G.fase !== 'cosecha') return;
-    const anio = G.anio;
-    for (const p of G.orden) {
-      if (!p.bot) continue;
-      const plan = planBot.get(p.id);
-      if (plan.migra !== null && anio >= plan.migra) migracion(p, plan.migra);
+  function llegarBots(k) {
+    for (let i = 0; i < k; i++) {
+      const j = (G.ronda === 1 ? G.bots + i : i) % BOTS.length;
+      const [n, t, x, e] = BOTS[j];
       setTimeout(async () => {
-        if (G.anio !== anio) return;
-        const h = p.migListo !== null && anio >= p.migListo;
-        const paquete = h ? await sellarHibrido(plan.texto, rx.publicas) : await sellarClasico(plan.texto, rx.publicas);
-        recibirPaquete(p, anio, h ? 'h' : 'c', paquete);
-      }, 150 + Math.random() * Math.min(1500, G.vel * .5));
+        const paquete = G.ronda === 1 ? await sellarClasico(t, rx.publicas) : await sellarHibrido(t, rx.publicas);
+        capturar({ id: 'bot' + j, nombre: n, equipo: e, x, modo: G.ronda === 1 ? 'c' : 'h', paquete }, true);
+      }, 250 + i * (350 + Math.random() * 450));
     }
+    if (G.ronda === 1) G.bots += k;
   }
 
   /* ---------- QR ---------- */
@@ -343,62 +185,55 @@ async function modoPantalla() {
     return `${base}#s=${sala}${extra}`;
   }
   async function mostrarQR() {
-    if (G.fase !== 'lobby' && G.fase !== 'cosecha') return;
+    if (G.fase !== 'captura') return;
     const url = urlCelular();
     const { renderSVG } = await import('../lib/uqr_0.1.3.js');
     $('qr').innerHTML = renderSVG(url, { border: 1 });
     $('qrUrl').textContent = url.replace(/^https?:\/\//, '');
     const avisos = [];
-    if (!G.red) avisos.push('Sin conexión al servidor público: solo funcionan los participantes de práctica.');
-    if (/localhost|127\.0\.0\.1|^file:/.test(location.href) && !urlBroker) avisos.push('Esta dirección es local: abre la versión publicada para que entren los celulares.');
+    if (!G.red) avisos.push('Sin servidor público: solo funciona la práctica (B).');
+    if (/localhost|127\.0\.0\.1|^file:/.test(location.href) && !urlBroker) avisos.push('Dirección local: abre la versión publicada para los celulares.');
     $('qrAviso').hidden = !avisos.length; $('qrAviso').textContent = avisos.join(' ');
     $('lobby').hidden = false;
   }
   function cerrarQR() { $('lobby').hidden = true; }
+  function publicar() { G.red?.send('estado', { fase: G.fase, ronda: G.ronda }, { retener: true, qos: 1 }); }
 
   /* ---------- controles ---------- */
-  document.querySelectorAll('.z').forEach(b => b.addEventListener('click', () => {
-    if (G.fase !== 'lobby') return;
-    document.querySelectorAll('.z').forEach(o => o.classList.toggle('on', o === b));
-    G.zModo = b.dataset.z; G.z = zDe(G.zModo); pintarCabecera();
-  }));
-  $('vel').addEventListener('change', e => { G.vel = +e.target.value; });
-  $('btnIniciar').addEventListener('click', iniciar);
   $('btnQR').addEventListener('click', () => $('lobby').hidden ? mostrarQR() : cerrarQR());
   $('cerrarQR').addEventListener('click', cerrarQR);
   $('lobby').addEventListener('click', e => { if (e.target === $('lobby')) cerrarQR(); });
   $('cerrarFinal').addEventListener('click', () => { $('final').hidden = true; });
-  $('btnReset').addEventListener('click', () => { if (confirm('¿Reiniciar la ronda? Se borra todo.')) { G.red?.limpiar('estado'); location.reload(); } });
+  $('btnReset').addEventListener('click', () => { if (confirm('¿Reiniciar? Se borra todo.')) { G.red?.limpiar('estado'); location.reload(); } });
   addEventListener('keydown', e => {
     if (e.target.matches('input,select,textarea')) return;
-    if (e.key === 'q' || e.key === 'Q') { $('lobby').hidden ? mostrarQR() : cerrarQR(); }
-    else if (e.key === 'Escape') { cerrarQR(); $('final').hidden = true; }
-    else if (e.key === ' ') { e.preventDefault(); iniciar(); }
-    else if ((e.key === 'f' || e.key === 'F') && G.fase === 'fin') mostrarFinal();
-    else if (e.key === 'b' || e.key === 'B') $('btnBots').click();
+    const k = e.key.toLowerCase();
+    if (k === 'q') $('lobby').hidden ? mostrarQR() : cerrarQR();
+    else if (k === 'escape') { cerrarQR(); $('final').hidden = true; }
+    else if (k === ' ') { e.preventDefault(); qday(); }
+    else if (k === '2') ronda2();
+    else if (k === 'f') cierre();
+    else if (k === 'b' && G.fase === 'captura') llegarBots(6);
   });
-
-  pintarCabecera(); alto();
+  alto();
 
   /* ---------- red ---------- */
   const srv = $('srv');
   try {
     G.red = await abrirSala(sala, { url: urlBroker });
-    srv.textContent = G.red.servidor.nombre + ' (público)'; srv.className = 'srv ok';
+    G.destino = urlBroker ? new URL(urlBroker).host : new URL(G.red.servidor.url).host;
+    srv.textContent = G.destino + ' (público)'; srv.className = 'srv ok';
+    $('recTxt').textContent = 'capturando tráfico · ' + G.destino;
     G.red.alCambiar(ok => { srv.className = 'srv ' + (ok ? 'ok' : 'mal'); });
     G.red.send('llaves', rx.publicas, { retener: true, qos: 1 });
-    publicarEstado();
-    G.red.on('hola', d => { if (d && typeof d.id === 'string' && /^[a-z0-9]{6,16}$/.test(d.id)) registrar(d.id, d.nombre); });
-    G.red.on('mig', d => { const p = d && G.gente.get(d.id); if (p) migracion(p, d.inicio); });
-    const cuota = new Map();
-    G.red.on('paq', d => {
-      const p = d && G.gente.get(d.id); if (!p || p.bot) return;
-      const n = (cuota.get(d.id) || 0) + 1; cuota.set(d.id, n); if (n > COLS + 4) return;
-      if ((d.modo === 'c' || d.modo === 'h') && d.paquete && typeof d.paquete === 'object') recibirPaquete(p, +d.anio, d.modo, d.paquete);
+    publicar();
+    G.red.on('sec', d => {
+      if (d && typeof d.id === 'string' && /^[a-z0-9]{6,16}$/.test(d.id) && d.paquete && typeof d.paquete === 'object') capturar(d);
     });
   } catch (e) {
     console.error(e);
     srv.textContent = 'sin servidor público · modo práctica'; srv.className = 'srv mal';
+    $('recTxt').textContent = 'modo práctica (sin red)';
   }
   mostrarQR();
 }
@@ -406,6 +241,21 @@ async function modoPantalla() {
 /* =================================================================== */
 /* ============================ CELULAR ============================== */
 /* =================================================================== */
+async function equipoDe() {
+  const ua = navigator.userAgent;
+  let so = /iPhone/.test(ua) ? 'iPhone · iOS ' + ((ua.match(/OS (\d+)_/) || [])[1] || '')
+    : /iPad/.test(ua) ? 'iPad'
+    : /Android ([\d.]+)/.test(ua) ? 'Android ' + ua.match(/Android ([\d.]+)/)[1].split('.')[0]
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'equipo';
+  try {
+    const h = await navigator.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion']);
+    if (h?.model) so = h.model + ' · ' + so;
+  } catch {}
+  const nav = navigator.brave ? 'Brave' : /EdgA?\//.test(ua) ? 'Edge' : /SamsungBrowser/.test(ua) ? 'Samsung Internet'
+    : /OPR\//.test(ua) ? 'Opera' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'navegador';
+  return (so.trim() + ' · ' + nav).slice(0, 40);
+}
+
 async function modoCelular(sala) {
   document.body.classList.add('modoCel');
   $('cel').hidden = false;
@@ -417,128 +267,106 @@ async function modoCelular(sala) {
   if (!(await soportaX25519())) return estadoRed('Tu navegador no soporta X25519. Actualiza Chrome o Safari.', 'mal');
 
   let id = leer('cosecha-id-' + sala);
-  if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(36).padStart(2, '0')).join('').replace(/[^a-z0-9]/g, '').slice(0, 10).padEnd(8, 'a'); guardar('cosecha-id-' + sala, id); }
-  const M = { llaves: null, sis: null, secreto: leer('cosecha-sec-' + sala), nombre: leer('cosecha-nom-' + sala), fase: 'lobby', anio: A0, enviado: 0, migInicio: null, migListo: null, red: null };
+  if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join(''); guardar('cosecha-id-' + sala, id); }
+  const M = { llaves: null, ronda: 1, fase: 'captura', secreto: {}, x: {}, enviado: {}, equipo: await equipoDe(), nombre: leer('cosecha-nom-' + sala) || '' };
+  for (const r of [1, 2]) { M.enviado[r] = leer(`cosecha-env-${sala}-${r}`) === '1'; M.secreto[r] = leer(`cosecha-sec-${sala}-${r}`) || ''; }
+  $('cNombre').value = M.nombre;
 
-  document.querySelectorAll('.chips button').forEach(b => b.addEventListener('click', () => { const i = $('cSecreto'); i.value = b.dataset.t; i.focus(); }));
-
+  let R;
   try {
     const b = P.get('b'), u = P.get('u');
-    M.red = await abrirSala(sala, { indice: b !== null && SERVIDORES[+b] ? +b : null, url: u || null });
+    R = await abrirSala(sala, { indice: b !== null && SERVIDORES[+b] ? +b : null, url: u || null });
   } catch (e) {
     console.error(e);
     return estadoRed('No se pudo conectar. Prueba con datos móviles y vuelve a escanear.', 'mal');
   }
-  const R = M.red;
-  estadoRed('Conectado · por ' + R.servidor.nombre + ', un servidor público', 'ok');
-  R.alCambiar(ok => estadoRed(ok ? 'Conectado · ' + R.servidor.nombre : 'Reconectando…', ok ? 'ok' : 'mal'));
+  const destino = () => { try { return new URL(R.servidor.url).host; } catch { return R.servidor.nombre; } };
+  estadoRed('Conectado · ' + destino(), 'ok');
+  R.alCambiar(ok => estadoRed(ok ? 'Conectado · ' + destino() : 'Reconectando…', ok ? 'ok' : 'mal'));
+
+  function vista(cual) { for (const v of ['fSecreto', 'cListo', 'cVer']) $(v).hidden = v !== cual; }
+  function pintarForm() {
+    const r2 = M.ronda === 2;
+    $('cRonda').textContent = r2 ? 'Ronda 2 · candado post-cuántico (X25519 + ML-KEM-768)' : 'Ronda 1';
+    $('cRonda').className = 'ronda' + (r2 ? ' pq' : '');
+    $('cEnviar').textContent = r2 ? 'Cifrar con ML-KEM y enviar 🔒' : 'Cifrar y enviar 🔒';
+    $('cEnviar').className = 'btn grande' + (r2 ? ' verde' : '');
+    $('cEnviar').disabled = !M.llaves;
+    $('cSecreto').value = '';
+  }
+  function decidir() {
+    if (M.fase === 'captura' && !M.enviado[M.ronda]) { pintarForm(); vista('fSecreto'); }
+    else if (M.enviado[M.ronda] && $('cVer').hidden) vista('cListo');
+  }
 
   R.on('llaves', d => {
-    try { if (deB64(d.x).length === 32 && deB64(d.kem).length === 1184) { M.llaves = d; $('cEntrar').disabled = false; } } catch {}
-  });
-  R.on('asig/' + id, d => {
-    const s = SISTEMAS.find(s => s[0] === d?.sis); if (!s) return;
-    M.sis = s;
-    $('cSisId').textContent = s[0]; $('cSisNom').textContent = s[1];
-    $('cX').textContent = s[2]; $('cY').textContent = s[3];
-    $('fEntrar').hidden = true; if (!M.terminado) $('cJuego').hidden = false;
-    pintar();
+    try { if (deB64(d.x).length === 32 && deB64(d.kem).length === 1184) { M.llaves = d; $('cEnviar').disabled = false; } } catch {}
   });
   R.on('estado', d => {
-    if (!d || typeof d.anio !== 'number') return;
-    M.fase = d.fase; M.anio = d.anio;
-    pintar();
-    if (M.fase === 'cosecha') enviarAnio();
+    if (!d || ![1, 2].includes(d.ronda)) return;
+    const cambio = d.ronda !== M.ronda;
+    M.fase = d.fase; M.ronda = d.ronda;
+    if (cambio) { $('lAlerta').hidden = true; $('cVer').hidden = true; document.body.classList.remove('leido', 'qday'); }
+    if (M.fase === 'qday' && M.enviado[M.ronda] && $('cVer').hidden) { document.body.classList.add('qday'); navigator.vibrate?.([40, 120, 40]); }
+    decidir();
   });
-  R.on('ver/' + id, d => d && veredicto(d));
+  R.on('cap/' + id, d => { if (d?.ronda === M.ronda) alerta(d); });
+  R.on('ver/' + id, d => { if (d?.ronda === M.ronda) veredicto(d); });
 
-  function entrar() {
-    R.send('hola', { id, nombre: M.nombre }, { qos: 1 });
-  }
-  $('fEntrar').addEventListener('submit', e => {
+  $('fSecreto').addEventListener('submit', async e => {
     e.preventDefault();
     const n = $('cNombre').value.trim(), s = $('cSecreto').value.trim();
-    if (!n || !s || !M.llaves) return;
-    M.nombre = n.slice(0, 16); M.secreto = s.slice(0, 60);
-    guardar('cosecha-nom-' + sala, M.nombre); guardar('cosecha-sec-' + sala, M.secreto);
-    $('cEntrar').disabled = true; $('cEntrar').textContent = 'Entrando…';
-    entrar();
+    const x = +(document.querySelector('input[name="x"]:checked')?.value || 20);
+    if (!n || !s || !M.llaves || M.enviado[M.ronda]) return;
+    $('cEnviar').disabled = true; $('cEnviar').textContent = 'Cifrando…';
+    M.nombre = n.slice(0, 16); guardar('cosecha-nom-' + sala, M.nombre);
+    const r = M.ronda, texto = s.slice(0, 70);
+    const paquete = r === 1 ? await sellarClasico(texto, M.llaves) : await sellarHibrido(texto, M.llaves);
+    R.send('sec', { id, nombre: M.nombre, equipo: M.equipo, x, ronda: r, modo: r === 1 ? 'c' : 'h', paquete }, { qos: 1 });
+    M.enviado[r] = true; M.secreto[r] = texto; M.x[r] = x;
+    guardar(`cosecha-env-${sala}-${r}`, '1'); guardar(`cosecha-sec-${sala}-${r}`, texto);
+    $('lTxt').textContent = (r === 1 ? 'X25519 + AES-256-GCM' : 'X25519 + ML-KEM-768 + AES-256-GCM') + ', calculado en tu celular.';
+    $('cListo').className = 'listo' + (r === 2 ? ' pq' : '');
+    $('lAlerta').hidden = true;
+    vista('cListo');
+    navigator.vibrate?.(30);
   });
-  if (M.nombre && M.secreto) { $('cNombre').value = M.nombre; $('cSecreto').value = M.secreto; entrar(); }
 
-  $('cMigrar').addEventListener('click', () => {
-    if (M.migInicio !== null || !M.sis) return;
-    M.migInicio = M.anio; M.migListo = M.anio + M.sis[3];
-    R.send('mig', { id, inicio: M.migInicio }, { qos: 1 });
-    navigator.vibrate?.(40);
-    pintar();
-  });
-
-  function pintar() {
-    if (!M.sis) return;
-    $('cAnio').textContent = M.anio;
-    const h = M.migListo !== null && M.anio >= M.migListo;
-    const m = $('cModo');
-    if (h) { m.className = 'modo h'; m.textContent = 'enviando con ML-KEM-768'; }
-    else if (M.migInicio !== null) { m.className = 'modo m'; m.textContent = 'migrando · aún X25519'; }
-    else { m.className = 'modo c'; m.textContent = 'enviando con X25519'; }
-    const bt = $('cMigrar');
-    bt.disabled = M.migInicio !== null || (M.fase !== 'lobby' && M.fase !== 'cosecha');
-    bt.textContent = M.migInicio === null ? 'Migrar a ML-KEM-768' : h ? 'Migración terminada ✓' : 'Migrando…';
-    const pr = $('cProg');
-    if (M.migInicio !== null) {
-      pr.hidden = false;
-      const total = M.sis[3], hecho = Math.min(total, M.anio - M.migInicio);
-      pr.querySelector('i').style.width = (hecho / total * 100) + '%';
-      pr.querySelector('span').textContent = h ? `listo en ${M.migListo}` : `${hecho} de ${total} años · listo en ${M.migListo}`;
-      if (h && !M.avisado) { M.avisado = true; navigator.vibrate?.([60, 40, 60]); }
-    }
-    $('cAyuda').textContent = M.fase === 'lobby'
-      ? 'Cuando empiece, tu celular enviará tu secreto cifrado cada año. Nadie sabe cuándo llega el Q-Day.'
-      : M.fase === 'cosecha' ? 'Cada año tu celular envía tu secreto cifrado. El espía guarda una copia de todo.'
-      : 'Llegó el Q-Day. Mira la pantalla.';
-  }
-
-  async function enviarAnio() {
-    if (!M.sis || !M.llaves || !M.secreto || M.anio <= M.enviado) return;
-    const anio = M.anio; M.enviado = anio;
-    await esperar(100 + Math.random() * 900);
-    if (M.fase !== 'cosecha' || M.anio !== anio) return;
-    const h = M.migListo !== null && anio >= M.migListo;
-    const paquete = h ? await sellarHibrido(M.secreto, M.llaves) : await sellarClasico(M.secreto, M.llaves);
-    R.send('paq', { id, anio, modo: h ? 'h' : 'c', paquete });
-    const li = document.createElement('li'); if (h) li.className = 'h';
-    li.textContent = `${anio} · ${h ? 'ML-KEM-768' : 'X25519'} · ${num(bytes(paquete))} B · el espía lo copió`;
-    $('cLog').prepend(li);
-    while ($('cLog').children.length > 6) $('cLog').lastChild.remove();
+  function alerta(d) {
+    $('aHora').textContent = `${d.hora} · ${d.fecha}`;
+    $('aEquipo').textContent = M.equipo;
+    $('aNombre').textContent = M.nombre;
+    $('aDestino').textContent = d.destino + ' · servidor público';
+    $('aBytes').textContent = num(d.bytes) + ' bytes';
+    $('aHex').textContent = d.hexa + '…';
+    const a = $('lAlerta'); a.hidden = false;
+    gs?.fromTo(a, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .5, delay: .6 });
+    navigator.vibrate?.([30, 60, 30]);
   }
 
   function veredicto(d) {
-    M.terminado = true;
-    $('cJuego').hidden = true;
-    const v = $('cVer'); v.hidden = false; v.className = 'ver ' + d.tipo;
-    $('vAnio').textContent = `Q-Day · ${d.z}`;
-    const t = $('vTit'), p = $('vTxt'), q = $('vSecreto');
-    if (d.tipo === 'leido') {
-      t.textContent = 'Leyeron tu secreto';
-      p.textContent = `El espía guardaba tu tráfico desde ${d.primero}. En ${d.z} lo abrió con Shor. Tu secreto debía durar ${d.x} años y todavía valía.`;
-      q.hidden = false; q.textContent = '“' + (M.secreto || '') + '”';
-      navigator.vibrate?.([200, 80, 200, 80, 400]);
-    } else if (d.tipo === 'tarde') {
-      t.textContent = 'Migraste, pero tarde';
-      p.textContent = `Desde ${d.migro} tu tráfico quedó sellado con ML-KEM. Pero lo que enviaste entre ${d.primero} y ${d.ultimo} ya estaba en el disco del espía.`;
-      q.hidden = false; q.textContent = '“' + (M.secreto || '') + '”';
-      navigator.vibrate?.([200, 80, 200]);
+    const v = $('cVer'); v.className = 'ver ' + d.res;
+    document.body.classList.remove('qday');
+    document.body.classList.toggle('leido', d.res === 'leido');
+    const s = M.secreto[d.ronda] || '';
+    $('vAnio').textContent = `${d.z} · Q-Day`;
+    const q = $('vSecreto');
+    if (d.res === 'leido') {
+      $('vTit').textContent = 'Tu secreto está en la pantalla';
+      q.hidden = false; q.textContent = '“' + s + '”';
+      $('vTxt').textContent = `Capturado el ${d.fecha} a las ${d.hora}. Descifrado en ${d.z}. Pediste que siguiera secreto ${xTxt(d.x)}.`;
+      navigator.vibrate?.([250, 90, 250, 90, 500]);
+    } else if (d.res === 'caduco') {
+      $('vTit').textContent = 'Lo descifraron, pero ya no importaba';
+      q.hidden = false; q.textContent = '“' + s + '”';
+      $('vTxt').textContent = `Pediste ${xTxt(d.x)}. En ${d.z} ya había caducado. Por eso en Mosca importa la x.`;
+      navigator.vibrate?.(120);
     } else {
-      t.textContent = 'Sobreviviste';
-      const pq = d.expirados === 1 ? '1 paquete viejo' : `${d.expirados} paquetes viejos`;
-      p.textContent = d.expirados && d.sellados ? `El espía abrió ${pq}, pero tu secreto ya había caducado. Lo demás sigue sellado con ML-KEM.`
-        : d.expirados ? `El espía abrió ${pq}, pero tu secreto ya había caducado (x = ${d.x} años).`
-        : 'Todo tu tráfico sigue sellado con ML-KEM.';
+      $('vTit').textContent = 'Sigue sellado';
       q.hidden = true;
-      navigator.vibrate?.(80);
+      $('vTxt').textContent = `Mismo ataque, mismo año. Con ML-KEM-768 el contenido no se pudo descifrar.`;
+      navigator.vibrate?.(60);
     }
-    const s = d.x + d.y, zz = d.z - A0;
-    $('vMosca').textContent = `Mosca · x + y = ${d.x} + ${d.y} = ${s} ${s > zz ? '>' : '≤'} z = ${zz}`;
+    vista('cVer');
   }
 }

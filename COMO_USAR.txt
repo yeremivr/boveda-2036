@@ -32,23 +32,26 @@ TECNOLOGÍA (todo open source, sin servidor)
 =====================================================================
 COSECHA · versión en vivo con los celulares de todo el salón
 =====================================================================
-Dirección para el proyector:  https://yeremivr.github.io/boveda-2036/cosecha/
+Proyector:  https://yeremivr.github.io/boveda-2036/cosecha/
+(La versión técnica anterior quedó en /cosecha/avanzado/)
 
-1. Abre esa dirección en la laptop del proyector y presiona F11.
-2. Sale el QR. Cada compañero escanea, escribe su nombre y un secreto.
-   Su celular le asigna un sistema de la Tabla 1 (con su x y su y).
-   Detrás del QR van apareciendo sus nombres.
-3. Cierra el QR con Q, Esc o la ✕. Elige el Q-Day (z 5, z 10, z 15 o ¿? sorpresa).
-4. Espacio = empieza 2026. Cada año, cada celular envía su secreto cifrado
-   y el espía lo guarda. Pueden apretar "Migrar a ML-KEM-768", pero tarda y años.
-5. Al llegar el Q-Day, Shor barre la matriz y aparecen los secretos con su nombre.
-   Cada celular vibra con su veredicto.
-6. F = veredicto final con la tabla de Mosca y lo que pasó en el salón.
+1. Abre la dirección en la laptop del proyector y presiona F11. Sale el QR.
+2. Cada compañero escanea, escribe su nombre o apodo, un secreto y hasta cuándo
+   debe seguir secreto (1 año, 5, 20, siempre). Su celular lo cifra y lo envía.
+   En la pantalla aparece una fila de captura con su nombre, su equipo, la hora,
+   el servidor y los bytes. En su celular sale el "registro de captura".
+3. Q cierra el QR. Expón con la captura de fondo.
+4. Espacio = viaje a 2036 (Q-Day). Los celulares laten en rojo. Fila por fila,
+   el contenido se descifra; el celular de cada uno parpadea en rojo justo
+   cuando sale su secreto. Lo que pidió 1 o 5 años sale en gris (ya caducó).
+5. 2 = ronda post-cuántica (X25519 + ML-KEM-768). Escriben otro secreto,
+   Espacio otra vez: todo queda sellado en verde.
+6. F = cierre con datos reales y la pregunta final.
 
-Atajos: Q (QR) · B (+6 participantes de práctica) · Espacio (iniciar/pausar) · F (veredicto) · ↺ (reiniciar)
-Moderación: clic en un nombre para ocultarlo (su secreto sale como ••••).
+Atajos: Q (QR) · Espacio (2036) · 2 (ronda 2) · F (cierre) · B (+6 de práctica) · ↺ (reiniciar)
+Moderación: clic en una fila para ocultarla antes del Q-Day.
 Plan B sin internet: B agrega participantes de práctica que cifran de verdad en la laptop.
 
-Qué es real: X25519, ML-KEM-768, HKDF y AES-256-GCM en cada celular, y el tráfico
-viaja por un servidor MQTT público (broker.emqx.io), donde cualquiera puede guardarlo.
-Qué es simulado: solo el oráculo de Shor (como el experimento E4 del informe).
+Real: X25519, ML-KEM-768, HKDF y AES-256-GCM en cada celular; el tráfico viaja
+por un servidor MQTT público (broker.emqx.io) donde cualquiera puede guardarlo.
+Simulado: solo el oráculo de Shor (como el experimento E4 del informe).
