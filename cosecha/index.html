@@ -17,7 +17,7 @@
       <h1>Cosecha</h1>
       <p class="rec" id="rec"><i></i><span id="recTxt">capturando tráfico</span></p>
     </div>
-    <div class="reloj"><b id="anio">2026</b></div>
+    <div class="reloj"><b id="anio">2026</b><span class="esc" id="esc">Q-Day estimado: entre 2028 y 2030 · año exacto desconocido</span></div>
     <div class="sala">
       <div class="salaFila">
         <span>Sala <b id="salaCod">····</b></span>
@@ -41,8 +41,15 @@
     <p id="vacio" class="vacio">Esperando tráfico… escanea el QR (Q).</p>
   </main>
 
+  <aside id="ficha" class="ficha" hidden>
+    <p class="fTit">Nuevo dispositivo · <span id="fhHora"></span></p>
+    <h3 id="fhNombre"></h3>
+    <dl id="fhDatos"></dl>
+    <p class="fPie">Leído por la página, sin pedir permiso</p>
+  </aside>
+
   <footer class="controles">
-    <span class="atajos">Q · QR &nbsp;·&nbsp; Espacio · viajar a 2036 &nbsp;·&nbsp; 2 · ronda post-cuántica &nbsp;·&nbsp; F · cierre &nbsp;·&nbsp; B · práctica &nbsp;·&nbsp; clic en una fila · ocultarla</span>
+    <span class="atajos">Q · QR &nbsp;·&nbsp; Espacio · Q-Day &nbsp;·&nbsp; 2 · ronda post-cuántica &nbsp;·&nbsp; F · cierre &nbsp;·&nbsp; B · práctica &nbsp;·&nbsp; clic en una fila · ocultarla</span>
     <button id="btnReset" class="btn mini ghost" title="Reiniciar">↺</button>
   </footer>
 
@@ -65,7 +72,12 @@
 
   <!-- viaje en el tiempo -->
   <div id="viaje" class="viaje" hidden>
-    <div class="viajeIn">
+    <div class="rumor" id="rumor">
+      <p class="rFecha">29 nov 2026 · viral en X</p>
+      <p class="rTxt">«Una IA rompió RSA-2048»</p>
+      <p class="rPie">Sin pruebas. Nadie publicó los factores.<br><b>¿Y si fuera cierto?</b></p>
+    </div>
+    <div class="viajeIn" id="viajeIn">
       <b id="viajeAnio">2026</b>
       <h3 id="viajeTit">Q-Day</h3>
       <p id="viajeTxt">Algoritmo de Shor sobre la captura de 2026.</p>
@@ -80,13 +92,14 @@
       <button class="cerrar" id="cerrarFinal" aria-label="Cerrar">✕</button>
       <h2>Harvest now, decrypt later</h2>
       <ol class="hechos">
+        <li><b>El rumor.</b> El 29-nov-2026 se hizo viral que «una IA rompió RSA-2048». Es falso: nadie publicó los factores. Pero si fuera cierto, todo lo capturado hasta hoy ya sería legible.</li>
         <li><b>Capturar hoy, descifrar después.</b> Guardar tráfico cifrado cuesta poco. Europol y NIST lo tratan como un riesgo actual, no futuro.</li>
         <li><b>El atajo se acorta.</b> En 2019 romper RSA-2048 pedía unos 20 millones de qubits. En 2025 Google estimó menos de un millón, en menos de una semana.</li>
-        <li><b>Ya hay fecha.</b> NIST (IR 8547, oct-2026): RSA y curvas elípticas obsoletas desde 2030 y prohibidas desde 2035.</li>
+        <li><b>Ya hay fecha.</b> NIST (IR 8547, oct-2026): RSA y curvas elípticas obsoletas desde 2030 y prohibidas desde 2035. Lo que se captura hoy debe aguantar más que eso.</li>
         <li><b>La solución existe.</b> ML-KEM (FIPS 203). Signal, iMessage, Chrome y Cloudflare ya cifran en modo híbrido.</li>
       </ol>
       <p class="mosca">Mosca · si <b>x + y &gt; z</b>, ya llegaste tarde. <span class="dim">x = años que tu dato debe seguir secreto · y = años que tardas en migrar · z = años hasta el computador cuántico</span></p>
-      <p class="pregunta">¿Cuánto de lo que enviaste hoy debería seguir secreto en 2036?</p>
+      <p class="pregunta">¿Cuánto de lo que enviaste hoy debería seguir secreto en <span id="fZ">2030</span>?</p>
       <p class="fuentes" id="fReal"></p>
     </div>
   </div>
@@ -102,14 +115,14 @@
 
   <form id="fSecreto" class="form" autocomplete="off" hidden>
     <p class="ronda" id="cRonda">Ronda 1</p>
-    <label>Tu nombre o apodo<input id="cNombre" maxlength="16" required placeholder="Como te conocen en el salón"></label>
+    <label>Tu nombre o apodo<input id="cNombre" maxlength="16" required placeholder="Ej. Yeremi"></label>
     <label>Escribe un secreto<textarea id="cSecreto" maxlength="70" rows="2" required placeholder="Algo que no dirías en voz alta en este salón"></textarea></label>
     <fieldset class="x">
       <legend>¿Hasta cuándo debe seguir siendo secreto?</legend>
-      <label><input type="radio" name="x" value="1"><span>1 año</span></label>
-      <label><input type="radio" name="x" value="5"><span>5 años</span></label>
-      <label><input type="radio" name="x" value="20" checked><span>20 años</span></label>
-      <label><input type="radio" name="x" value="99"><span>Siempre</span></label>
+      <label><input type="radio" name="x" value="2"><span>2 años</span></label>
+      <label><input type="radio" name="x" value="3"><span>3 años</span></label>
+      <label><input type="radio" name="x" value="4"><span>4 años</span></label>
+      <label><input type="radio" name="x" value="10" checked><span>Más de 4</span></label>
     </fieldset>
     <button class="btn grande" id="cEnviar" disabled>Cifrar y enviar 🔒</button>
     <p class="chico dim">No escribas contraseñas ni datos reales.</p>
@@ -123,21 +136,23 @@
     </div>
     <div class="alerta" id="lAlerta" hidden>
       <p class="aTit">Registro de captura</p>
+      <p class="aSub">Visible en la red</p>
       <dl>
         <dt>Hora</dt><dd id="aHora">—</dd>
-        <dt>Tu equipo</dt><dd id="aEquipo">—</dd>
-        <dt>Tu nombre</dt><dd id="aNombre">—</dd>
+        <dt>Nombre</dt><dd id="aNombre">—</dd>
         <dt>Destino</dt><dd id="aDestino">—</dd>
         <dt>Tamaño</dt><dd id="aBytes">—</dd>
         <dt>Contenido</dt><dd><code id="aHex"></code></dd>
       </dl>
-      <p class="aPie">Visible: todo menos el contenido.</p>
+      <p class="aSub">Leído de tu celular, sin pedirte permiso</p>
+      <dl id="aHuella"></dl>
+      <p class="aPie">Todo menos el contenido. Por ahora.</p>
     </div>
     <p class="chico dim">Deja el celular desbloqueado y mira la pantalla.</p>
   </section>
 
   <section id="cVer" class="ver" hidden>
-    <p class="verAnio" id="vAnio">2036</p>
+    <p class="verAnio" id="vAnio">2030</p>
     <h2 id="vTit"></h2>
     <blockquote id="vSecreto"></blockquote>
     <p id="vTxt"></p>

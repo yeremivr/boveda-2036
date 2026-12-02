@@ -1,7 +1,8 @@
 import { crearReceptor, sellarClasico, sellarHibrido, bytes, valido, shorClasico, shorHibrido, soportaX25519, hex, deB64 } from './cripto.js';
 import { abrirSala, SERVIDORES } from './red.js';
 
-const A0 = 2026, Z = 2036; // z = 10, como en el TB2
+const A0 = 2026;
+const Z = 2028 + (crypto.getRandomValues(new Uint8Array(1))[0] % 3); // escenario agresivo: Q-Day entre 2028 y 2030 (2 a 4 años), año secreto
 const PROHIBIDAS = ['conchatumadre', 'ctm', 'csm', 'puta', 'mierda', 'idiota', 'estupid', 'estúpid', 'imbecil', 'imbécil', 'cojud', 'huevon', 'huevón', 'pendej', 'marica', 'carajo', 'verga', 'chucha'];
 const limpiar = (s, n) => {
   let t = String(s ?? '').replace(/[\u0000-\u001f\u007f​-‏‪-‮⁦-⁩]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -18,8 +19,14 @@ const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
 const leer = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const hora = d => d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const fecha = d => d.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
-const xTxt = x => x >= 99 ? 'para siempre' : x === 1 ? '1 año' : `${x} años`;
+const xTxt = x => x >= 10 ? 'más de 4 años' : `${x} años`;
 
+const ETIQUETAS = [['hid', 'Huella única'], ['modelo', 'Modelo'], ['so', 'Sistema'], ['nav', 'Navegador'], ['pantalla', 'Pantalla'], ['bateria', 'Batería'], ['red', 'Red'], ['idioma', 'Idioma'], ['zona', 'Zona horaria'], ['cpu', 'Procesador'], ['ram', 'Memoria'], ['tema', 'Tema']];
+const limpiarHuella = h => {
+  const o = {};
+  if (h && typeof h === 'object') for (const [k] of ETIQUETAS) if (typeof h[k] === 'string' && h[k]) o[k] = limpiar(h[k], 34);
+  return o;
+};
 const P = new URLSearchParams(location.hash.slice(1));
 if (P.get('s')) modoCelular(P.get('s').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
 else modoPantalla();
@@ -55,18 +62,20 @@ async function modoPantalla() {
     const ahora = new Date();
     const f = {
       id: d.id, bot, n: ++G.n, nombre: limpiar(d.nombre, 16) || 'anónimo', equipo: limpiar(d.equipo, 40) || 'desconocido',
-      x: [1, 5, 20, 99].includes(+d.x) ? +d.x : 20, modo, paquete: d.paquete, t: ahora, b: bytes(d.paquete), oculto: false, res: null
+      x: [2, 3, 4, 10].includes(+d.x) ? +d.x : 10, huella: limpiarHuella(d.huella), modo, paquete: d.paquete, t: ahora, b: bytes(d.paquete), oculto: false, res: null
     };
     const el = document.createElement('div');
     el.className = 'fila nueva' + (modo === 'h' ? ' pq' : '');
     f.cont = celda(hex(deB64(d.paquete.c), 22) + '…', 'cont');
-    el.append(celda(f.n, 'num'), celda(hora(ahora), 'mono'), celda(f.nombre, 'org'), celda(f.equipo, 'dim'),
+    const eq = [f.huella.modelo, f.huella.so].filter(Boolean).join(' · ') || f.equipo;
+    el.append(celda(f.n, 'num'), celda(hora(ahora), 'mono'), celda(f.nombre, 'org'), celda(eq + (f.huella.bateria ? ' · 🔋' + f.huella.bateria : ''), 'dim'),
       celda(G.destino, 'dim mono'), celda(modo === 'h' ? 'WSS · ML-KEM-768' : 'WSS · X25519', modo === 'h' ? 'proto pq' : 'proto'),
       celda(num(f.b), 'der mono'), f.cont);
     el.title = 'Clic para ocultar esta fila';
     el.addEventListener('click', () => { f.oculto = !f.oculto; el.classList.toggle('oculto', f.oculto); });
     f.el = el;
     filas.prepend(el);
+    mostrarFicha(f);
     G.filas.push(f); G.porId.set(clave, f);
     $('vacio').hidden = true;
     $('nCap').textContent = G.filas.length; $('nCola').textContent = G.filas.length;
@@ -78,6 +87,24 @@ async function modoPantalla() {
     return f;
   }
 
+  /* ---------- ficha del dispositivo ---------- */
+  let fichaT = null;
+  function mostrarFicha(f) {
+    const h = f.huella, dl = $('fhDatos');
+    $('fhNombre').textContent = f.nombre; $('fhHora').textContent = hora(f.t);
+    dl.innerHTML = '';
+    for (const [k, t] of ETIQUETAS) {
+      if (!h[k]) continue;
+      const dt = document.createElement('dt'); dt.textContent = t;
+      const dd = document.createElement('dd'); dd.textContent = h[k];
+      dl.append(dt, dd);
+    }
+    const fi = $('ficha'); fi.hidden = false;
+    gs.fromTo(fi, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: .35 });
+    clearTimeout(fichaT);
+    fichaT = setTimeout(() => gs.to(fi, { opacity: 0, duration: .4, onComplete: () => { fi.hidden = true; } }), 3800);
+  }
+
   /* ---------- Q-Day ---------- */
   async function qday() {
     if (G.fase !== 'captura' || G.ocupado) return;
@@ -85,12 +112,17 @@ async function modoPantalla() {
     cerrarQR(); publicar();
     $('recTxt').textContent = 'captura cerrada · ' + G.filas.length + ' paquetes';
     $('rec').classList.add('parado');
-    const v = $('viaje'), va = $('viajeAnio');
+    const v = $('viaje'), va = $('viajeAnio'), ru = $('rumor'), vi = $('viajeIn');
     $('viajeTit').style.opacity = 0; $('viajeTxt').style.opacity = 0;
-    v.hidden = false; va.textContent = A0;
+    v.hidden = false; va.textContent = A0; vi.style.opacity = 0; ru.hidden = false;
     await gs.fromTo(v, { opacity: 0 }, { opacity: 1, duration: .5 });
+    await gs.fromTo(ru.children, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: .7, stagger: .9 });
+    await esperar(2600);
+    await gs.to(ru, { opacity: 0, duration: .5 });
+    ru.hidden = true; ru.style.opacity = '';
+    await gs.to(vi, { opacity: 1, duration: .3 });
     const o = { a: A0 };
-    await gs.to(o, { a: Z, duration: 2.6, ease: 'power2.in', onUpdate: () => { va.textContent = Math.round(o.a); } });
+    await gs.to(o, { a: Z, duration: 1.2 + (Z - A0) * .45, ease: 'power2.in', onUpdate: () => { va.textContent = Math.round(o.a); } });
     va.classList.add('qd');
     await gs.to(['#viajeTit', '#viajeTxt'], { opacity: 1, duration: .5, stagger: .25 });
     await esperar(1700);
@@ -154,25 +186,27 @@ async function modoPantalla() {
       ? `Todo el tráfico de esta demostración pasó por ${G.destino}, un servidor MQTT público. Cifrado real en cada celular; lo único simulado es el oráculo de Shor (experimento E4). `
       : 'Ronda local con participantes de práctica. Lo único simulado es el oráculo de Shor (experimento E4). ')
       + 'Fuentes: Gidney (2025) arXiv:2505.15917 · NIST IR 8547 (2026) · Cloudflare (2026) · Signal SPQR (2025) · Apple PQ3 (2024) · Europol (2024).';
+    $('fZ').textContent = Z;
     $('final').hidden = false;
   }
 
   /* ---------- práctica (plan B sin internet) ---------- */
   const BOTS = [
-    ['Valeria', 'Repetí un curso y mis papás no saben', 20, 'Android 14 · Chrome'], ['Diego', 'Copié en la PC2 de Física', 5, 'iPhone · iOS 18 · Safari'],
-    ['Camila', 'Estoy buscando otro trabajo', 1, 'Android 13 · Samsung Internet'], ['Mateo', 'Mi diagnóstico médico es reservado', 99, 'Android 15 · Brave'],
-    ['Lucía', 'Me gusta alguien de este salón', 20, 'iPhone · iOS 17 · Safari'], ['Sebastián', 'Voy a renunciar en marzo', 5, 'Android 14 · Chrome'],
-    ['Daniela', 'Le debo plata a medio salón', 20, 'Android 12 · Chrome'], ['Joaquín', 'No leí nada para hoy', 1, 'iPhone · iOS 18 · Safari'],
-    ['Fernanda', 'Tengo una segunda cuenta de Instagram', 99, 'Android 14 · Chrome'], ['Rodrigo', 'El TB2 lo terminé a las 4 a. m.', 1, 'Android 15 · Chrome'],
-    ['Ximena', 'Sé quién rompió el proyector', 20, 'iPhone · iOS 17 · Safari'], ['Gabriel', 'Mi contraseña tiene el nombre de mi perro', 99, 'Android 13 · Chrome']
+    ['Valeria', 'Repetí un curso y mis papás no saben', 10, 'SM-A546E', 'Android 14', 'Chrome 131'], ['Diego', 'Copié en la PC2 de Física', 3, '', 'iPhone · iOS 18', 'Safari'],
+    ['Camila', 'Estoy buscando otro trabajo', 2, 'SM-S918B', 'Android 15', 'Samsung Internet'], ['Mateo', 'Mi diagnóstico médico es reservado', 10, 'Redmi Note 13', 'Android 14', 'Brave'],
+    ['Lucía', 'Me gusta alguien de este salón', 4, '', 'iPhone · iOS 17', 'Safari'], ['Sebastián', 'Voy a renunciar en marzo', 3, 'moto g84', 'Android 14', 'Chrome 131'],
+    ['Daniela', 'Le debo plata a medio salón', 10, 'CPH2591', 'Android 14', 'Chrome 130'], ['Joaquín', 'No leí nada para hoy', 2, '', 'iPhone · iOS 18', 'Safari'],
+    ['Fernanda', 'Tengo una segunda cuenta de Instagram', 4, 'Pixel 8', 'Android 15', 'Chrome 131'], ['Rodrigo', 'El TB2 lo terminé a las 4 a. m.', 2, 'SM-A156M', 'Android 14', 'Chrome 131'],
+    ['Ximena', 'Sé quién rompió el proyector', 10, '', 'iPhone · iOS 17', 'Safari'], ['Gabriel', 'Mi contraseña tiene el nombre de mi perro', 4, 'Infinix X6837', 'Android 13', 'Chrome 129']
   ];
   function llegarBots(k) {
     for (let i = 0; i < k; i++) {
       const j = (G.ronda === 1 ? G.bots + i : i) % BOTS.length;
-      const [n, t, x, e] = BOTS[j];
+      const [n, t, x, mo, so, nav] = BOTS[j];
+      const huella = { modelo: mo, so, nav, pantalla: so.startsWith('iPhone') ? '390 × 844 @3x' : '412 × 915 @2.6x', bateria: (18 + (j * 37) % 80) + ' %', red: ['4g', 'wifi', '4g', '3g'][j % 4], idioma: 'es-PE', zona: 'America/Lima', cpu: so.startsWith('iPhone') ? '' : '8 núcleos', ram: so.startsWith('iPhone') ? '' : (j % 2 ? '8 GB' : '4 GB'), tema: j % 3 ? 'oscuro' : 'claro', hid: (0x1f3a5c7e + j * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0').replace(/(.{4})/, '$1 ') + ' ' + (0xb1d3 ^ j * 4099).toString(16).padStart(4, '0') };
       setTimeout(async () => {
         const paquete = G.ronda === 1 ? await sellarClasico(t, rx.publicas) : await sellarHibrido(t, rx.publicas);
-        capturar({ id: 'bot' + j, nombre: n, equipo: e, x, modo: G.ronda === 1 ? 'c' : 'h', paquete }, true);
+        capturar({ id: 'bot' + j, nombre: n, equipo: so + ' · ' + nav, huella, x, modo: G.ronda === 1 ? 'c' : 'h', paquete }, true);
       }, 250 + i * (350 + Math.random() * 450));
     }
     if (G.ronda === 1) G.bots += k;
@@ -241,6 +275,40 @@ async function modoPantalla() {
 /* =================================================================== */
 /* ============================ CELULAR ============================== */
 /* =================================================================== */
+async function huellaDe() {
+  const ua = navigator.userAgent, h = {};
+  h.so = /iPhone/.test(ua) ? 'iPhone · iOS ' + ((ua.match(/OS (\d+)_(\d+)/) || []).slice(1).join('.'))
+    : /iPad/.test(ua) ? 'iPad' : /Android ([\d.]+)/.test(ua) ? 'Android ' + ua.match(/Android ([\d.]+)/)[1]
+    : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+  try {
+    const d = await navigator.userAgentData?.getHighEntropyValues?.(['model', 'platformVersion', 'fullVersionList']);
+    if (d?.model) h.modelo = d.model;
+    if (d?.platformVersion && /Android/.test(h.so)) h.so = 'Android ' + d.platformVersion.split('.')[0];
+    const b = d?.fullVersionList?.find(x => !/Not|Chromium/.test(x.brand));
+    if (b) h.nav = b.brand.replace('Google ', '') + ' ' + b.version.split('.')[0];
+  } catch {}
+  if (!h.nav) h.nav = navigator.brave ? 'Brave' : /EdgA?\//.test(ua) ? 'Edge' : /SamsungBrowser\/(\d+)/.test(ua) ? 'Samsung Internet ' + RegExp.$1
+    : /CriOS\/(\d+)/.test(ua) ? 'Chrome ' + RegExp.$1 : /Chrome\/(\d+)/.test(ua) ? 'Chrome ' + RegExp.$1
+    : /FxiOS|Firefox\/(\d+)/.test(ua) ? 'Firefox' : /Version\/(\d+).*Safari/.test(ua) ? 'Safari ' + RegExp.$1 : '';
+  if (navigator.brave && !/Brave/.test(h.nav)) h.nav = 'Brave';
+  h.pantalla = `${screen.width} × ${screen.height} @${Math.round(devicePixelRatio * 10) / 10}x`;
+  try { const bt = await navigator.getBattery?.(); if (bt) h.bateria = Math.round(bt.level * 100) + ' %' + (bt.charging ? ' · cargando' : ''); } catch {}
+  const c = navigator.connection;
+  if (c?.type && c.type !== 'unknown') h.red = c.type === 'cellular' ? 'datos móviles' : c.type;
+  else if (c?.effectiveType) h.red = c.effectiveType + (c.downlink ? ' · ~' + c.downlink + ' Mbps' : '');
+  h.idioma = navigator.language || '';
+  try { h.zona = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
+  if (navigator.hardwareConcurrency) h.cpu = navigator.hardwareConcurrency + ' núcleos';
+  if (navigator.deviceMemory) h.ram = navigator.deviceMemory + ' GB';
+  h.tema = matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
+  for (const k in h) h[k] = String(h[k]).slice(0, 34);
+  try {
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(h) + navigator.userAgent)));
+    h.hid = hex(d.slice(0, 6)).match(/.{4}/g).join(' ');
+  } catch {}
+  return h;
+}
+
 async function equipoDe() {
   const ua = navigator.userAgent;
   let so = /iPhone/.test(ua) ? 'iPhone · iOS ' + ((ua.match(/OS (\d+)_/) || [])[1] || '')
@@ -268,7 +336,7 @@ async function modoCelular(sala) {
 
   let id = leer('cosecha-id-' + sala);
   if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join(''); guardar('cosecha-id-' + sala, id); }
-  const M = { llaves: null, ronda: 1, fase: 'captura', secreto: {}, x: {}, enviado: {}, equipo: await equipoDe(), nombre: leer('cosecha-nom-' + sala) || '' };
+  const M = { llaves: null, ronda: 1, fase: 'captura', secreto: {}, x: {}, enviado: {}, equipo: await equipoDe(), huella: await huellaDe(), nombre: leer('cosecha-nom-' + sala) || '' };
   for (const r of [1, 2]) { M.enviado[r] = leer(`cosecha-env-${sala}-${r}`) === '1'; M.secreto[r] = leer(`cosecha-sec-${sala}-${r}`) || ''; }
   $('cNombre').value = M.nombre;
 
@@ -316,13 +384,14 @@ async function modoCelular(sala) {
   $('fSecreto').addEventListener('submit', async e => {
     e.preventDefault();
     const n = $('cNombre').value.trim(), s = $('cSecreto').value.trim();
-    const x = +(document.querySelector('input[name="x"]:checked')?.value || 20);
+    const x = +(document.querySelector('input[name="x"]:checked')?.value || 10);
+    M.huella = await huellaDe();
     if (!n || !s || !M.llaves || M.enviado[M.ronda]) return;
     $('cEnviar').disabled = true; $('cEnviar').textContent = 'Cifrando…';
     M.nombre = n.slice(0, 16); guardar('cosecha-nom-' + sala, M.nombre);
     const r = M.ronda, texto = s.slice(0, 70);
     const paquete = r === 1 ? await sellarClasico(texto, M.llaves) : await sellarHibrido(texto, M.llaves);
-    R.send('sec', { id, nombre: M.nombre, equipo: M.equipo, x, ronda: r, modo: r === 1 ? 'c' : 'h', paquete }, { qos: 1 });
+    R.send('sec', { id, nombre: M.nombre, equipo: M.equipo, huella: M.huella, x, ronda: r, modo: r === 1 ? 'c' : 'h', paquete }, { qos: 1 });
     M.enviado[r] = true; M.secreto[r] = texto; M.x[r] = x;
     guardar(`cosecha-env-${sala}-${r}`, '1'); guardar(`cosecha-sec-${sala}-${r}`, texto);
     $('lTxt').textContent = (r === 1 ? 'X25519 + AES-256-GCM' : 'X25519 + ML-KEM-768 + AES-256-GCM') + ', calculado en tu celular.';
@@ -334,7 +403,13 @@ async function modoCelular(sala) {
 
   function alerta(d) {
     $('aHora').textContent = `${d.hora} · ${d.fecha}`;
-    $('aEquipo').textContent = M.equipo;
+    const dl = $('aHuella'); dl.innerHTML = '';
+    for (const [k, t] of ETIQUETAS) {
+      if (!M.huella[k]) continue;
+      const dt = document.createElement('dt'); dt.textContent = t;
+      const dd = document.createElement('dd'); dd.textContent = M.huella[k];
+      dl.append(dt, dd);
+    }
     $('aNombre').textContent = M.nombre;
     $('aDestino').textContent = d.destino + ' · servidor público';
     $('aBytes').textContent = num(d.bytes) + ' bytes';
@@ -354,7 +429,8 @@ async function modoCelular(sala) {
     if (d.res === 'leido') {
       $('vTit').textContent = 'Tu secreto está en la pantalla';
       q.hidden = false; q.textContent = '“' + s + '”';
-      $('vTxt').textContent = `Capturado el ${d.fecha} a las ${d.hora}. Descifrado en ${d.z}. Pediste que siguiera secreto ${xTxt(d.x)}.`;
+      const yo = [M.huella.modelo, M.huella.so, M.huella.bateria && 'batería ' + M.huella.bateria].filter(Boolean).join(' · ');
+      $('vTxt').textContent = `Capturado el ${d.fecha} a las ${d.hora} desde tu ${yo || 'celular'}. Descifrado en ${d.z}. Pediste que siguiera secreto ${xTxt(d.x)}.`;
       navigator.vibrate?.([250, 90, 250, 90, 500]);
     } else if (d.res === 'caduco') {
       $('vTit').textContent = 'Lo descifraron, pero ya no importaba';

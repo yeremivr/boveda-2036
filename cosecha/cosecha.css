@@ -173,3 +173,24 @@ body.leido .verAnio{color:#ffd0db}
   0%{background:#ff1744}8%{background:#050a18}16%{background:#ff1744}24%{background:#050a18}
   32%{background:#ff1744}40%{background:#050a18}50%{background:#ff1744}60%{background:#2a0510}
   70%{background:#ff1744}100%{background:#7a0a24}}
+
+/* escenario, ficha y rumor */
+.reloj{text-align:center;line-height:1}
+.reloj .esc{display:block;margin-top:6px;font:500 12px 'JetBrains Mono',monospace;color:var(--ambar)}
+.ficha{position:fixed;right:max(2vw,16px);top:150px;width:min(430px,34vw);background:rgba(10,20,48,.97);border:1px solid var(--rojo);border-radius:16px;padding:16px 20px;z-index:6;box-shadow:0 0 0 1px rgba(255,59,107,.2),0 24px 70px rgba(0,0,0,.65),0 0 40px rgba(255,59,107,.18)}
+.fTit{margin:0;font:600 12px 'JetBrains Mono',monospace;color:var(--rojo);text-transform:uppercase;letter-spacing:.08em}
+.fTit span{color:var(--dim)}
+.ficha h3{font-size:clamp(28px,2.4vw,40px);margin:4px 0 10px}
+.ficha dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:clamp(13px,1vw,16px)}
+.ficha dt{color:var(--dim)}
+.ficha dd{margin:0;font-family:'JetBrains Mono',monospace;color:var(--ink)}
+.ficha dd:first-of-type{color:var(--ambar)}
+.fPie{margin:10px 0 0;font-size:12px;color:var(--dim)}
+.rumor{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;gap:18px}
+.rFecha{margin:0;font:600 clamp(14px,1.3vw,20px) 'JetBrains Mono',monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.12em}
+.rTxt{margin:0;font:600 clamp(48px,6.5vw,104px)/1.05 Oswald,sans-serif;color:#fff}
+.rPie{margin:0;font-size:clamp(18px,1.8vw,28px);color:var(--dim)}
+.rPie b{color:var(--rojo);font-weight:600}
+.aSub{margin:12px 0 6px;font:600 11px 'JetBrains Mono',monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.alerta dl+.aSub{border-top:1px solid rgba(255,176,32,.25);padding-top:10px}
+#aHuella dd:first-of-type{color:var(--ambar)}
