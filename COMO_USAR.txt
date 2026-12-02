@@ -53,7 +53,7 @@ Proyector:  https://yeremivr.github.io/boveda-2036/cosecha/
 6. F = cierre con el rumor, los datos reales (Gidney 2025, NIST IR 8547) y la
    pregunta final.
 
-Atajos: Q (QR) · Espacio (Q-Day) · 2 (ronda 2) · F (cierre) · B (+12 de práctica) · ↺ (reiniciar)
+Atajos: Q (QR) · Espacio (Q-Day) · 2 (ronda 2) · F (cierre) · B (+6 de práctica) · ↺ (reiniciar)
 Moderación: clic en una fila para ocultarla antes del Q-Day.
 Plan B sin internet: B agrega participantes de práctica que cifran de verdad en la laptop.
 
