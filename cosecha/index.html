@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050a18">
+<title>Cosecha</title>
+<link rel="stylesheet" href="../lib/fonts.css">
+<link rel="stylesheet" href="cosecha.css">
+</head>
+<body>
+
+<!-- ================= PANTALLA (proyector) ================= -->
+<div id="pantalla" class="app" hidden>
+  <header class="top">
+    <div class="marca">
+      <h1>Cosecha</h1>
+      <p>Harvest now, decrypt later · en vivo, con criptografía real</p>
+    </div>
+    <div class="reloj">
+      <span class="lbl">Año</span>
+      <b id="anio">2026</b>
+      <span class="qday" id="zTxt">Q-Day · z = 10 · 2036</span>
+    </div>
+    <div class="sala">
+      <div class="salaFila">
+        <span>Sala <b id="salaCod">····</b></span>
+        <span><b id="nGente">0</b> dentro</span>
+        <button id="btnQR" class="btn mini ghost" title="Mostrar QR (Q)">QR</button>
+      </div>
+      <span class="srv" id="srv">conectando…</span>
+    </div>
+  </header>
+
+  <main class="medio">
+    <section class="panel matriz">
+      <div class="phead">
+        <h2>Tráfico interceptado</h2>
+        <span class="dim" id="resumen">cada fila es una persona · cada casilla, un año de mensajes</span>
+      </div>
+      <div class="gridWrap">
+        <div id="grid" class="grid"></div>
+        <div id="barrido" class="barrido" hidden></div>
+        <div id="vacioM" class="vacioM">Nadie ha entrado todavía. Muestra el QR (Q) o agrega participantes de práctica.</div>
+      </div>
+      <div class="leyenda">
+        <span><i class="cel c"></i>Cifrado clásico (X25519)</span>
+        <span><i class="cel h"></i>Híbrido post-cuántico (ML-KEM-768)</span>
+        <span><i class="cel leido"></i>Leído en el Q-Day</span>
+        <span><i class="cel expirado"></i>Leído, pero ya caducó</span>
+      </div>
+    </section>
+
+    <aside class="panel espia">
+      <div class="phead">
+        <h2>Disco del espía</h2>
+        <span class="dim" id="espiaEstado">escuchando</span>
+      </div>
+      <div class="contadores">
+        <div><b id="nPaq">0</b><span>paquetes guardados</span></div>
+        <div><b id="kb">0,0</b><span>KB en disco</span></div>
+      </div>
+      <p class="nota" id="espiaNota">Está suscrito al mismo servidor público que usan sus celulares. Guarda todo. Hoy no puede leer nada.</p>
+      <ol id="feed" class="feed"></ol>
+    </aside>
+  </main>
+
+  <footer class="controles">
+    <div class="grupo" role="group" aria-label="Año del Q-Day">
+      <span class="lbl">Q-Day</span>
+      <button class="z" data-z="5">z 5</button>
+      <button class="z on" data-z="10">z 10</button>
+      <button class="z" data-z="15">z 15</button>
+      <button class="z" data-z="?" title="Nadie sabe cuándo llega">¿?</button>
+    </div>
+    <div class="grupo">
+      <span class="lbl">Un año dura</span>
+      <select id="vel" aria-label="Duración de un año">
+        <option value="2000">2 s</option>
+        <option value="3000" selected>3 s</option>
+        <option value="4500">4,5 s</option>
+        <option value="6000">6 s</option>
+      </select>
+    </div>
+    <button id="btnBots" class="btn ghost">+ 6 de práctica</button>
+    <span class="atajos dim">Q · QR &nbsp; B · práctica &nbsp; Espacio · iniciar/pausar &nbsp; F · veredicto</span>
+    <button id="btnReset" class="btn ghost" title="Reiniciar">↺</button>
+    <button id="btnIniciar" class="btn">Iniciar 2026 ▶</button>
+  </footer>
+
+  <!-- QR + cola de nombres -->
+  <div id="lobby" class="lobby" hidden>
+    <div class="lobbyIn">
+      <div class="qrCard">
+        <button class="cerrar" id="cerrarQR" aria-label="Cerrar">✕</button>
+        <p class="paso">Escanea · escribe tu nombre y un secreto</p>
+        <div id="qr" class="qr"></div>
+        <p class="url" id="qrUrl"></p>
+        <p class="aviso" id="qrAviso" hidden></p>
+      </div>
+      <div class="cola">
+        <h3><b id="nCola">0</b> dentro</h3>
+        <ul id="cola"></ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Q-Day -->
+  <div id="flash" class="flash" hidden>
+    <div class="flashIn">
+      <span id="flashAnio">2036</span>
+      <h3>Q-Day</h3>
+      <p>Un computador cuántico ejecuta el algoritmo de Shor sobre todo lo que se guardó desde 2026.</p>
+    </div>
+  </div>
+
+  <!-- Veredicto -->
+  <div id="final" class="final" hidden>
+    <div class="finalIn">
+      <button class="cerrar" id="cerrarFinal" aria-label="Cerrar">✕</button>
+      <header>
+        <h2>Q-Day <span id="fZ">2036</span></h2>
+        <p id="fSub" class="dim"></p>
+      </header>
+      <div class="stats">
+        <div class="st rojo"><b id="fExp">0/0</b><span>personas con su secreto leído</span></div>
+        <div class="st"><b id="fPaq">0</b><span>paquetes cosechados</span></div>
+        <div class="st rojo"><b id="fLei">0</b><span>leídos con Shor</span></div>
+        <div class="st verde"><b id="fSel">0</b><span>siguen sellados (ML-KEM)</span></div>
+      </div>
+      <table class="tabla">
+        <thead><tr><th>Sistema</th><th>x</th><th>y</th><th>x + y</th><th>Mosca (x + y &gt; z)</th><th>En este salón</th></tr></thead>
+        <tbody id="fTabla"></tbody>
+      </table>
+      <div class="leccion">
+        <p><b>El espía no rompió nada en 2026. Solo guardó.</b> Migrar protege lo que envías después, no lo que ya te copiaron.</p>
+        <p class="dim" id="fReal"></p>
+      </div>
+      <p class="fuentes">
+        Gidney (Google, 2025): RSA-2048 con menos de un millón de qubits ruidosos en menos de una semana ·
+        NIST IR 8547 (final, oct-2026): RSA y curvas elípticas obsoletas desde 2030 y prohibidas desde 2035 ·
+        Cloudflare (2026): la mayoría del tráfico humano ya negocia X25519MLKEM768 ·
+        Signal SPQR (2025) y Apple PQ3 (2024) ya son híbridos.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ================= CELULAR ================= -->
+<div id="cel" class="movil" hidden>
+  <header class="celTop">
+    <h1>Cosecha</h1>
+    <span id="celSala" class="dim"></span>
+  </header>
+  <p id="celRed" class="celRed">Conectando…</p>
+
+  <!-- 1 · entrar -->
+  <form id="fEntrar" class="paso1" autocomplete="off">
+    <label>Tu nombre<input id="cNombre" maxlength="16" required placeholder="Como te conocen en el salón"></label>
+    <label>Un secreto (máx. 60)<input id="cSecreto" maxlength="60" required placeholder="Algo que no quieras que se lea en 10 años"></label>
+    <div class="chips">
+      <button type="button" data-t="Mi contraseña del correo es ">contraseña</button>
+      <button type="button" data-t="Mi diagnóstico médico es ">salud</button>
+      <button type="button" data-t="Mi número de cuenta es ">banco</button>
+      <button type="button" data-t="Me gusta alguien de este salón">confesión</button>
+    </div>
+    <button class="btn grande" id="cEntrar" disabled>Entrar</button>
+    <p class="dim chico">Tu secreto se cifra dentro de este celular. Por la red solo viaja el sobre cerrado.</p>
+  </form>
+
+  <!-- 2 · jugando -->
+  <section id="cJuego" hidden>
+    <div class="sisCard">
+      <span class="sisId" id="cSisId">S00</span>
+      <h2 id="cSisNom">Sistema</h2>
+      <div class="xy">
+        <div><b id="cX">0</b><span>años que tu secreto debe seguir secreto (x)</span></div>
+        <div><b id="cY">0</b><span>años que tarda migrar a post-cuántico (y)</span></div>
+      </div>
+    </div>
+    <div class="ahora">
+      <span>Año <b id="cAnio">2026</b></span>
+      <span id="cModo" class="modo c">enviando con X25519</span>
+    </div>
+    <button class="btn grande verde" id="cMigrar" disabled>Migrar a ML-KEM-768</button>
+    <div id="cProg" class="prog" hidden><i></i><span></span></div>
+    <p class="dim chico" id="cAyuda">Cuando empiece, tu celular enviará tu secreto cifrado cada año. Nadie sabe cuándo llega el Q-Day.</p>
+    <ol id="cLog" class="log"></ol>
+  </section>
+
+  <!-- 3 · veredicto -->
+  <section id="cVer" class="ver" hidden>
+    <p class="verAnio" id="vAnio">Q-Day</p>
+    <h2 id="vTit">—</h2>
+    <p id="vTxt"></p>
+    <blockquote id="vSecreto" hidden></blockquote>
+    <p class="mosca" id="vMosca"></p>
+  </section>
+</div>
+
+<script src="../lib/gsap.min.js"></script>
+<script type="module" src="cosecha.js"></script>
+</body>
+</html>
