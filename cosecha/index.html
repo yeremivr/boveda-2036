@@ -35,21 +35,21 @@
 
   <main class="captura">
     <div class="thead">
-      <span>N.º</span><span>Hora</span><span>Origen</span><span>Equipo</span><span>Destino</span><span>Protocolo</span><span class="der">Bytes</span><span>Contenido</span>
+      <span>N.º</span><span>Hora</span><span>Origen</span><span>Equipo</span><span>Ahora</span><span>Destino</span><span>Protocolo</span><span class="der">Bytes</span><span>Contenido</span>
     </div>
     <div id="filas" class="filas"></div>
     <p id="vacio" class="vacio">Esperando tráfico… escanea el QR (Q).</p>
   </main>
 
   <aside id="ficha" class="ficha" hidden>
-    <p class="fTit">Nuevo dispositivo · <span id="fhHora"></span></p>
+    <p class="fTit"><span id="fhTit">Nuevo dispositivo</span> · <span id="fhHora"></span></p>
     <h3 id="fhNombre"></h3>
     <dl id="fhDatos"></dl>
-    <p class="fPie">Leído por la página, sin pedir permiso</p>
+    <p class="fPie" id="fhPie">Leído por la página, sin pedir permiso</p>
   </aside>
 
   <footer class="controles">
-    <span class="atajos">Q · QR &nbsp;·&nbsp; Espacio · Q-Day &nbsp;·&nbsp; 2 · ronda post-cuántica &nbsp;·&nbsp; F · cierre &nbsp;·&nbsp; B · práctica &nbsp;·&nbsp; clic en una fila · ocultarla</span>
+    <span class="atajos">Q · QR &nbsp;·&nbsp; M · minuto libre &nbsp;·&nbsp; Espacio · Q-Day &nbsp;·&nbsp; 2 · ronda post-cuántica &nbsp;·&nbsp; F · cierre &nbsp;·&nbsp; B · práctica &nbsp;·&nbsp; clic en una fila · ocultarla</span>
     <button id="btnReset" class="btn mini ghost" title="Reiniciar">↺</button>
   </footer>
 
@@ -67,6 +67,25 @@
         <h3><b id="nCola">0</b> <span>capturados</span></h3>
         <ul id="cola"></ul>
       </div>
+    </div>
+  </div>
+
+  <!-- minuto libre -->
+  <div id="minuto" class="minuto" hidden>
+    <b id="mSeg">60</b>
+    <p>Salgan de la página. Escriban por WhatsApp a quien quieran. Vuelvan cuando terminen.</p>
+  </div>
+  <div id="resumen" class="resumen" hidden>
+    <div class="rIn">
+      <p class="rKick">El último minuto</p>
+      <div class="rCifras">
+        <div><b><span id="rSal">0</span><small> de <span id="rTot">0</span></small></b><span>salieron de la página</span></div>
+        <div><b id="rProm">0 s</b><span>fuera, en promedio</span></div>
+        <div><b id="rMov">0</b><span>levantaron el celular</span></div>
+        <div><b id="rBat">0 %</b><span>de batería gastada</span></div>
+      </div>
+      <ul id="rLista" class="rLista"></ul>
+      <p class="rGolpe">No leí sus mensajes.<br>Sé cuándo salieron, cuánto tardaron y qué hizo su celular.<br><b>Solo me falta el contenido.</b></p>
     </div>
   </div>
 
@@ -129,6 +148,7 @@
   </form>
 
   <section id="cListo" class="listo" hidden>
+    <p class="libre" id="cLibre" hidden>Tienes un minuto. Sal de esta página, escribe por WhatsApp a quien quieras y vuelve.</p>
     <div class="ok">
       <p class="candado" id="lCandado">🔒</p>
       <h2 id="lTit">Enviado cifrado</h2>
@@ -146,9 +166,11 @@
       </dl>
       <p class="aSub">Leído de tu celular, sin pedirte permiso</p>
       <dl id="aHuella"></dl>
+      <p class="aSub" id="aRastroTit" hidden>Después de enviar · en vivo</p>
+      <dl id="aRastro"></dl>
       <p class="aPie">Todo menos el contenido. Por ahora.</p>
     </div>
-    <p class="chico dim">Deja el celular desbloqueado y mira la pantalla.</p>
+    <p class="chico dim">Deja esta página abierta y mira la pantalla.</p>
   </section>
 
   <section id="cVer" class="ver" hidden>
@@ -156,6 +178,7 @@
     <h2 id="vTit"></h2>
     <blockquote id="vSecreto"></blockquote>
     <p id="vTxt"></p>
+    <div id="vBorrado" class="vBorrado" hidden><p>Y esto lo escribiste y lo borraste antes de enviar</p><blockquote id="vBorTxt"></blockquote></div>
   </section>
 </div>
 

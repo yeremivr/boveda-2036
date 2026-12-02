@@ -19,12 +19,14 @@ const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch {} };
 const leer = k => { try { return sessionStorage.getItem(k); } catch { return null; } };
 const hora = d => d.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const fecha = d => d.toLocaleDateString('es-PE', { day: 'numeric', month: 'long', year: 'numeric' });
+const seg = ms => { const t = Math.round(ms / 1000); return t < 60 ? t + ' s' : Math.floor(t / 60) + ' min ' + (t % 60) + ' s'; };
+const nivel = v => Number.isFinite(+v) && v !== null && v !== '' ? Math.max(0, Math.min(100, Math.round(+v))) : null;
 const xTxt = x => x >= 10 ? 'más de 4 años' : `${x} años`;
 
-const ETIQUETAS = [['hid', 'Huella única'], ['modelo', 'Modelo'], ['so', 'Sistema'], ['nav', 'Navegador'], ['pantalla', 'Pantalla'], ['bateria', 'Batería'], ['red', 'Red'], ['idioma', 'Idioma'], ['zona', 'Zona horaria'], ['cpu', 'Procesador'], ['ram', 'Memoria'], ['tema', 'Tema']];
+const ETIQUETAS = [['hid', 'Huella única'], ['modelo', 'Modelo'], ['so', 'Sistema'], ['nav', 'Navegador'], ['postura', 'Posición'], ['tecleo', 'Tecleo'], ['pantalla', 'Pantalla'], ['bateria', 'Batería'], ['red', 'Red'], ['idioma', 'Idioma'], ['zona', 'Zona horaria'], ['cpu', 'Procesador'], ['ram', 'Memoria'], ['tema', 'Tema']];
 const limpiarHuella = h => {
   const o = {};
-  if (h && typeof h === 'object') for (const [k] of ETIQUETAS) if (typeof h[k] === 'string' && h[k]) o[k] = limpiar(h[k], 34);
+  if (h && typeof h === 'object') for (const [k] of ETIQUETAS) if (typeof h[k] === 'string' && h[k]) o[k] = limpiar(h[k], 44);
   return o;
 };
 const P = new URLSearchParams(location.hash.slice(1));
@@ -42,7 +44,7 @@ async function modoPantalla() {
   const sala = azar(4);
   $('salaCod').textContent = sala;
   const urlBroker = new URLSearchParams(location.search).get('broker'); // solo pruebas locales
-  const G = { fase: 'captura', ronda: 1, filas: [], porId: new Map(), n: 0, leg: 0, red: null, destino: 'sin servidor', bots: 0, ocupado: false };
+  const G = { fase: 'captura', ronda: 1, filas: [], porId: new Map(), n: 0, leg: 0, red: null, destino: 'sin servidor', bots: 0, ocupado: false, libre: false };
 
   /* ---------- filas de la captura ---------- */
   const filas = $('filas');
@@ -68,7 +70,10 @@ async function modoPantalla() {
     el.className = 'fila nueva' + (modo === 'h' ? ' pq' : '');
     f.cont = celda(hex(deB64(d.paquete.c), 22) + '…', 'cont');
     const eq = [f.huella.modelo, f.huella.so].filter(Boolean).join(' · ') || f.equipo;
-    el.append(celda(f.n, 'num'), celda(hora(ahora), 'mono'), celda(f.nombre, 'org'), celda(eq + (f.huella.bateria ? ' · 🔋' + f.huella.bateria : ''), 'dim'),
+    f.ahora = celda('', 'vivo');
+    f.v = { est: f.huella.postura || '', bat: nivel(parseInt(f.huella.bateria)), fuera: 0, movs: 0, salidas: [] };
+    pintarVivo(f);
+    el.append(celda(f.n, 'num'), celda(hora(ahora), 'mono'), celda(f.nombre, 'org'), celda(eq, 'dim'), f.ahora,
       celda(G.destino, 'dim mono'), celda(modo === 'h' ? 'WSS · ML-KEM-768' : 'WSS · X25519', modo === 'h' ? 'proto pq' : 'proto'),
       celda(num(f.b), 'der mono'), f.cont);
     el.title = 'Clic para ocultar esta fila';
@@ -90,13 +95,15 @@ async function modoPantalla() {
   /* ---------- ficha del dispositivo ---------- */
   let fichaT = null;
   function mostrarFicha(f) {
-    const h = f.huella, dl = $('fhDatos');
-    $('fhNombre').textContent = f.nombre; $('fhHora').textContent = hora(f.t);
+    ficha('Nuevo dispositivo', f.nombre, ETIQUETAS.filter(([k]) => f.huella[k]).map(([k, t]) => [t, f.huella[k]]), f.t, 'Leído por la página, sin pedir permiso');
+  }
+  function ficha(tit, nombre, pares, t, pie) {
+    const dl = $('fhDatos');
+    $('fhTit').textContent = tit; $('fhNombre').textContent = nombre; $('fhHora').textContent = hora(t); $('fhPie').textContent = pie;
     dl.innerHTML = '';
-    for (const [k, t] of ETIQUETAS) {
-      if (!h[k]) continue;
-      const dt = document.createElement('dt'); dt.textContent = t;
-      const dd = document.createElement('dd'); dd.textContent = h[k];
+    for (const [a, b] of pares) {
+      const dt = document.createElement('dt'); dt.textContent = a;
+      const dd = document.createElement('dd'); dd.textContent = b;
       dl.append(dt, dd);
     }
     const fi = $('ficha'); fi.hidden = false;
@@ -105,11 +112,89 @@ async function modoPantalla() {
     fichaT = setTimeout(() => gs.to(fi, { opacity: 0, duration: .4, onComplete: () => { fi.hidden = true; } }), 3800);
   }
 
+  /* ---------- telemetría en vivo (lo que el celular entrega sin pedir permiso) ---------- */
+  function pintarVivo(f) {
+    const v = f.v;
+    if (v.fuera) { f.ahora.textContent = 'fuera de la página · ' + seg(Date.now() - v.fuera); f.ahora.className = 'vivo fuera'; }
+    else { f.ahora.textContent = [v.est || 'en la página', v.bat !== null && '🔋 ' + v.bat + ' %'].filter(Boolean).join(' · '); f.ahora.className = 'vivo'; }
+  }
+  setInterval(() => { for (const f of G.filas) if (f.v.fuera) pintarVivo(f); }, 1000);
+  function vivo(f, d) {
+    const v = f.v;
+    if (typeof d.est === 'string' && d.est) v.est = limpiar(d.est, 30);
+    if (nivel(d.bat) !== null) v.bat = nivel(d.bat);
+    if (Number.isFinite(d.movs)) v.movs = Math.max(0, Math.min(999, d.movs | 0));
+    if (d.fuera === true && !v.fuera) v.fuera = Date.now();
+    if (d.fuera === false && (v.fuera || d.volvio)) {
+      const o = d.volvio && typeof d.volvio === 'object' ? d.volvio : {};
+      const s = { sal: limpiar(o.sal, 8) || hora(new Date(v.fuera || Date.now())), ms: Math.max(0, Math.min(36e5, +o.ms || (v.fuera ? Date.now() - v.fuera : 0))), b0: nivel(o.b0), b1: nivel(o.b1) };
+      v.salidas.push(s); v.fuera = 0;
+      if (G.fase === 'captura') ficha('Volvió a la página', f.nombre, [
+        ['Salió', s.sal], ['Fuera', seg(s.ms)], ['Volvió', hora(new Date())],
+        ...(s.b0 !== null && s.b1 !== null ? [['Batería', `${s.b0} % → ${s.b1} %`]] : []),
+        ...(v.movs ? [['Levantó el celular', v.movs + (v.movs === 1 ? ' vez' : ' veces')]] : []),
+        ...(v.est ? [['Ahora', v.est]] : [])
+      ], new Date(), 'No sé qué hizo afuera. Sé cuándo, cuánto y cómo.');
+    }
+    pintarVivo(f);
+  }
+
+  let libreT = null;
+  function minuto() {
+    if (G.fase !== 'captura' || G.ocupado) return;
+    if (G.libre) return finMinuto();
+    cerrarQR(); $('resumen').hidden = true;
+    G.libre = true;
+    for (const f of G.filas) Object.assign(f.v, { movs0: f.v.movs, sal0: f.v.salidas.length, bat0: f.v.bat });
+    publicar();
+    let s = 60; $('mSeg').textContent = s; $('minuto').hidden = false;
+    libreT = setInterval(() => { s--; $('mSeg').textContent = s; if (s <= 0) finMinuto(); }, 1000);
+    for (const f of G.filas) {
+      if (!f.bot || Math.random() > .8) continue;
+      const ida = 1500 + Math.random() * 12000, dur = Math.min(52000 - ida, 9000 + Math.random() * 38000);
+      setTimeout(() => {
+        if (!G.libre) return;
+        const b0 = f.v.bat, sal = hora(new Date());
+        vivo(f, { fuera: true });
+        setTimeout(() => {
+          const b1 = b0 === null ? null : Math.max(1, b0 - (Math.random() < .45 ? 1 : 0));
+          vivo(f, { fuera: false, est: Math.random() < .6 ? 'en la mano' : 'sobre la mesa · boca arriba', bat: b1, movs: f.v.movs + 1 + (Math.random() * 3 | 0), volvio: { sal, ms: dur, b0, b1 } });
+        }, dur);
+      }, ida);
+    }
+  }
+  function finMinuto() {
+    clearInterval(libreT); G.libre = false; publicar();
+    $('minuto').hidden = true;
+    const salieron = [], movieron = [];
+    let gastada = 0;
+    for (const f of G.filas) {
+      const v = f.v, nuevas = v.salidas.slice(v.sal0 ?? 0);
+      const ms = nuevas.reduce((t, s) => t + s.ms, 0) + (v.fuera ? Date.now() - v.fuera : 0);
+      if (nuevas.length || v.fuera) salieron.push({ f, ms, s: nuevas[0], ahora: !!v.fuera });
+      if (v.movs > (v.movs0 ?? 0)) movieron.push(f);
+      if (v.bat0 != null && v.bat !== null && v.bat < v.bat0) gastada += v.bat0 - v.bat;
+    }
+    $('rSal').textContent = salieron.length; $('rTot').textContent = G.filas.length;
+    $('rProm').textContent = salieron.length ? seg(salieron.reduce((t, x) => t + x.ms, 0) / salieron.length) : '0 s';
+    $('rMov').textContent = movieron.length; $('rBat').textContent = gastada + ' %';
+    const ul = $('rLista'); ul.innerHTML = '';
+    for (const x of salieron.sort((a, b) => b.ms - a.ms).slice(0, 7)) {
+      const li = document.createElement('li');
+      const b = x.s && x.s.b0 !== null && x.s.b1 !== null ? ` · 🔋 ${x.s.b0} → ${x.s.b1} %` : '';
+      li.append(celda(x.f.nombre, 'org'), celda(x.ahora ? `sigue fuera · ${seg(x.ms)}` : `salió ${x.s.sal} · ${seg(x.ms)} fuera${b}`, 'mono'));
+      ul.append(li);
+    }
+    const r = $('resumen'); r.hidden = false;
+    gs.fromTo(r.querySelectorAll('.rIn > *'), { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .6, stagger: .35 });
+  }
+
   /* ---------- Q-Day ---------- */
   async function qday() {
     if (G.fase !== 'captura' || G.ocupado) return;
+    if (G.libre) finMinuto();
     G.ocupado = true; G.fase = 'qday';
-    cerrarQR(); publicar();
+    cerrarQR(); $('resumen').hidden = true; publicar();
     $('recTxt').textContent = 'captura cerrada · ' + G.filas.length + ' paquetes';
     $('rec').classList.add('parado');
     const v = $('viaje'), va = $('viajeAnio'), ru = $('rumor'), vi = $('viajeIn');
@@ -134,14 +219,16 @@ async function modoPantalla() {
     for (const f of G.filas) {
       f.el.classList.add('foco');
       if (f.modo === 'c') {
-        let texto;
+        let texto, borrador = '';
         try { texto = await shorClasico(f.paquete, rx.x.priv); } catch { f.el.classList.remove('foco'); continue; }
+        try { const j = JSON.parse(texto); if (j && typeof j.s === 'string') { texto = j.s; borrador = typeof j.b === 'string' ? j.b : ''; } } catch {}
         const vigente = A0 + f.x > Z; // Mosca con y = 0: ¿el dato aún debía ser secreto en el Q-Day?
         f.res = vigente ? 'leido' : 'caduco';
         f.cont.textContent = f.oculto ? '[oculto por el presentador]' : '“' + limpiar(texto, 70) + '”';
         f.el.classList.add(f.res);
         if (vigente) { G.leg++; $('nLeg').textContent = G.leg; }
         else f.cont.textContent += `  · pidió ${xTxt(f.x)}, ya caducó`;
+        if (borrador && !f.oculto) f.cont.textContent += '  · + texto borrado recuperado';
       } else {
         f.res = 'sellado';
         f.error = await shorHibrido(f.paquete, rx.x.priv);
@@ -203,7 +290,7 @@ async function modoPantalla() {
     for (let i = 0; i < k; i++) {
       const j = (G.ronda === 1 ? G.bots + i : i) % BOTS.length;
       const [n, t, x, mo, so, nav] = BOTS[j];
-      const huella = { modelo: mo, so, nav, pantalla: so.startsWith('iPhone') ? '390 × 844 @3x' : '412 × 915 @2.6x', bateria: (18 + (j * 37) % 80) + ' %', red: ['4g', 'wifi', '4g', '3g'][j % 4], idioma: 'es-PE', zona: 'America/Lima', cpu: so.startsWith('iPhone') ? '' : '8 núcleos', ram: so.startsWith('iPhone') ? '' : (j % 2 ? '8 GB' : '4 GB'), tema: j % 3 ? 'oscuro' : 'claro', hid: (0x1f3a5c7e + j * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0').replace(/(.{4})/, '$1 ') + ' ' + (0xb1d3 ^ j * 4099).toString(16).padStart(4, '0') };
+      const huella = { modelo: mo, so, nav, pantalla: so.startsWith('iPhone') ? '390 × 844 @3x' : '412 × 915 @2.6x', bateria: (18 + (j * 37) % 80) + ' %', red: ['4g', 'wifi', '4g', '3g'][j % 4], idioma: 'es-PE', zona: 'America/Lima', cpu: so.startsWith('iPhone') ? '' : '8 núcleos', ram: so.startsWith('iPhone') ? '' : (j % 2 ? '8 GB' : '4 GB'), tema: j % 3 ? 'oscuro' : 'claro', postura: ['en la mano', 'sobre la mesa · boca arriba', 'en la mano', 'quieto · inclinado'][j % 4], tecleo: `${(6 + (j * 7) % 15)}.${j % 10} s · ${(j * 5) % 9} borrados · pausa ${1 + j % 4}.${(j * 3) % 10} s`, hid: (0x1f3a5c7e + j * 0x9e3779b1 >>> 0).toString(16).padStart(8, '0').replace(/(.{4})/, '$1 ') + ' ' + (0xb1d3 ^ j * 4099).toString(16).padStart(4, '0') };
       setTimeout(async () => {
         const paquete = G.ronda === 1 ? await sellarClasico(t, rx.publicas) : await sellarHibrido(t, rx.publicas);
         capturar({ id: 'bot' + j, nombre: n, equipo: so + ' · ' + nav, huella, x, modo: G.ronda === 1 ? 'c' : 'h', paquete }, true);
@@ -231,7 +318,7 @@ async function modoPantalla() {
     $('lobby').hidden = false;
   }
   function cerrarQR() { $('lobby').hidden = true; }
-  function publicar() { G.red?.send('estado', { fase: G.fase, ronda: G.ronda }, { retener: true, qos: 1 }); }
+  function publicar() { G.red?.send('estado', { fase: G.fase, ronda: G.ronda, libre: !!G.libre }, { retener: true, qos: 1 }); }
 
   /* ---------- controles ---------- */
   $('btnQR').addEventListener('click', () => $('lobby').hidden ? mostrarQR() : cerrarQR());
@@ -243,7 +330,8 @@ async function modoPantalla() {
     if (e.target.matches('input,select,textarea')) return;
     const k = e.key.toLowerCase();
     if (k === 'q') $('lobby').hidden ? mostrarQR() : cerrarQR();
-    else if (k === 'escape') { cerrarQR(); $('final').hidden = true; }
+    else if (k === 'escape') { cerrarQR(); $('final').hidden = true; $('resumen').hidden = true; }
+    else if (k === 'm') minuto();
     else if (k === ' ') { e.preventDefault(); qday(); }
     else if (k === '2') ronda2();
     else if (k === 'f') cierre();
@@ -263,6 +351,11 @@ async function modoPantalla() {
     publicar();
     G.red.on('sec', d => {
       if (d && typeof d.id === 'string' && /^[a-z0-9]{6,16}$/.test(d.id) && d.paquete && typeof d.paquete === 'object') capturar(d);
+    });
+    G.red.on('tel', d => {
+      if (!d || typeof d.id !== 'string') return;
+      const f = G.porId.get(d.id + ':' + G.ronda);
+      if (f) vivo(f, d);
     });
   } catch (e) {
     console.error(e);
@@ -337,7 +430,8 @@ async function modoCelular(sala) {
   let id = leer('cosecha-id-' + sala);
   if (!id) { id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join(''); guardar('cosecha-id-' + sala, id); }
   const M = { llaves: null, ronda: 1, fase: 'captura', secreto: {}, x: {}, enviado: {}, equipo: await equipoDe(), huella: await huellaDe(), nombre: leer('cosecha-nom-' + sala) || '' };
-  for (const r of [1, 2]) { M.enviado[r] = leer(`cosecha-env-${sala}-${r}`) === '1'; M.secreto[r] = leer(`cosecha-sec-${sala}-${r}`) || ''; }
+  M.borrado = {};
+  for (const r of [1, 2]) { M.enviado[r] = leer(`cosecha-env-${sala}-${r}`) === '1'; M.secreto[r] = leer(`cosecha-sec-${sala}-${r}`) || ''; M.borrado[r] = leer(`cosecha-bor-${sala}-${r}`) || ''; }
   $('cNombre').value = M.nombre;
 
   let R;
@@ -352,6 +446,89 @@ async function modoCelular(sala) {
   estadoRed('Conectado · ' + destino(), 'ok');
   R.alCambiar(ok => estadoRed(ok ? 'Conectado · ' + destino() : 'Reconectando…', ok ? 'ok' : 'mal'));
 
+  /* ---------- lo que la página lee sin pedir permiso ---------- */
+  // Tecleo: ritmo, pausas y lo que se borró antes de enviar (cualquier formulario web puede hacerlo).
+  const T = {};
+  const reiniciarT = () => Object.assign(T, { t0: 0, tUlt: 0, pausa: 0, del: 0, prev: '', runs: [], run: null });
+  reiniciarT();
+  const ta = $('cSecreto');
+  ta.addEventListener('input', () => {
+    const now = performance.now(), v = ta.value, p = T.prev;
+    if (!T.t0) T.t0 = now;
+    if (T.tUlt) T.pausa = Math.max(T.pausa, now - T.tUlt);
+    T.tUlt = now;
+    if (v.length < p.length) {
+      let i = 0; while (i < v.length && v[i] === p[i]) i++;
+      let j = 0; while (j < v.length - i && v[v.length - 1 - j] === p[p.length - 1 - j]) j++;
+      const r = p.slice(i, p.length - j);
+      T.del++;
+      if (T.run && i + r.length === T.run.pos) { T.run.txt = r + T.run.txt; T.run.pos = i; }
+      else if (T.run && i === T.run.pos) T.run.txt += r;
+      else { if (T.run) T.runs.push(T.run.txt); T.run = { pos: i, txt: r }; }
+    }
+    T.prev = v;
+  });
+  const borradoDe = final => [...T.runs, T.run?.txt || ''].map(x => x.replace(/\s+/g, ' ').trim())
+    .filter(x => x.length >= 4 && !final.includes(x)).join(' / ').slice(0, 60);
+  const tecleoDe = () => T.t0 ? `${((T.tUlt - T.t0) / 1000).toFixed(1)} s · ${T.del} ${T.del === 1 ? 'borrado' : 'borrados'} · pausa ${(T.pausa / 1000).toFixed(1)} s` : '';
+
+  // Sensores: Android entrega el acelerómetro sin pedir permiso (iPhone sí lo pide; ahí no se usa).
+  const S = { postura: '', movs: 0, mesa: null, salidas: [], fueraDesde: 0, batSal: null, batEnvio: null, bt: null };
+  navigator.getBattery?.().then(b => { S.bt = b; b.addEventListener?.('levelchange', () => { telemetria(); pintarRastro(); }); }).catch(() => {});
+  const bat = () => S.bt ? Math.round(S.bt.level * 100) : null;
+  const pideIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if ('DeviceMotionEvent' in window && !pideIOS) {
+    const mags = []; let ult = 0;
+    addEventListener('devicemotion', e => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      mags.push(Math.hypot(a.x, a.y, a.z)); if (mags.length > 30) mags.shift();
+      const now = performance.now(); if (now - ult < 400 || mags.length < 8) return; ult = now;
+      const m = mags.reduce((t, v) => t + v, 0) / mags.length, varz = mags.reduce((t, v) => t + (v - m) ** 2, 0) / mags.length;
+      const quieto = varz < .004, plano = Math.abs(a.z) > 9.2;
+      const p = quieto && plano ? (a.z > 0 ? 'sobre la mesa · boca arriba' : 'sobre la mesa · boca abajo')
+        : quieto ? 'quieto · inclinado' : varz > 2 ? 'en movimiento' : 'en la mano';
+      const mesa = p.startsWith('sobre');
+      if (S.mesa === true && !mesa) S.movs++;
+      S.mesa = mesa;
+      if (p !== S.postura) { S.postura = p; telemetria(); pintarRastro(); }
+    });
+  }
+  let telUlt = 0, telPend = null;
+  function telemetria(extra = null) {
+    if (!M.enviado[M.ronda]) return;
+    const enviar = () => { telUlt = Date.now(); R.send('tel', { id, est: S.postura, bat: bat(), movs: S.movs, fuera: document.hidden, ...(extra || {}) }, { qos: 0 }); };
+    if (extra) return enviar();
+    clearTimeout(telPend);
+    const falta = 1200 - (Date.now() - telUlt);
+    falta <= 0 ? enviar() : (telPend = setTimeout(enviar, falta));
+  }
+  setInterval(() => { if (!document.hidden) telemetria(); }, 7000);
+  document.addEventListener('visibilitychange', () => {
+    if (!M.enviado[M.ronda]) return;
+    if (document.hidden) { S.fueraDesde = Date.now(); S.batSal = bat(); telemetria({ fuera: true }); }
+    else if (S.fueraDesde) {
+      const o = { sal: hora(new Date(S.fueraDesde)), vol: hora(new Date()), ms: Date.now() - S.fueraDesde, b0: S.batSal, b1: bat() };
+      S.salidas.push(o); S.fueraDesde = 0;
+      telemetria({ fuera: false, volvio: o });
+      pintarRastro();
+    }
+  });
+  function pintarRastro() {
+    const dl = $('aRastro'); dl.innerHTML = '';
+    const pares = [];
+    if (S.postura) pares.push(['Posición', S.postura]);
+    if (S.movs) pares.push(['Levantaste el celular', S.movs + (S.movs === 1 ? ' vez' : ' veces')]);
+    for (const o of S.salidas.slice(-3)) pares.push(['Saliste', `${o.sal} → volviste ${o.vol} · ${seg(o.ms)}`]);
+    if (S.batEnvio !== null && bat() !== null) pares.push(['Batería', `${S.batEnvio} % al enviar → ${bat()} % ahora`]);
+    for (const [a, b] of pares) {
+      const dt = document.createElement('dt'); dt.textContent = a;
+      const dd = document.createElement('dd'); dd.textContent = b;
+      dl.append(dt, dd);
+    }
+    $('aRastroTit').hidden = !pares.length;
+  }
+
   function vista(cual) { for (const v of ['fSecreto', 'cListo', 'cVer']) $(v).hidden = v !== cual; }
   function pintarForm() {
     const r2 = M.ronda === 2;
@@ -360,7 +537,7 @@ async function modoCelular(sala) {
     $('cEnviar').textContent = r2 ? 'Cifrar con ML-KEM y enviar 🔒' : 'Cifrar y enviar 🔒';
     $('cEnviar').className = 'btn grande' + (r2 ? ' verde' : '');
     $('cEnviar').disabled = !M.llaves;
-    $('cSecreto').value = '';
+    $('cSecreto').value = ''; reiniciarT();
   }
   function decidir() {
     if (M.fase === 'captura' && !M.enviado[M.ronda]) { pintarForm(); vista('fSecreto'); }
@@ -375,6 +552,8 @@ async function modoCelular(sala) {
     const cambio = d.ronda !== M.ronda;
     M.fase = d.fase; M.ronda = d.ronda;
     if (cambio) { $('lAlerta').hidden = true; $('cVer').hidden = true; document.body.classList.remove('leido', 'qday'); }
+    $('cLibre').hidden = !(d.libre && M.fase === 'captura' && M.enviado[M.ronda]);
+    if (d.libre && M.enviado[M.ronda]) navigator.vibrate?.(50);
     if (M.fase === 'qday' && M.enviado[M.ronda] && $('cVer').hidden) { document.body.classList.add('qday'); navigator.vibrate?.([40, 120, 40]); }
     decidir();
   });
@@ -386,14 +565,19 @@ async function modoCelular(sala) {
     const n = $('cNombre').value.trim(), s = $('cSecreto').value.trim();
     const x = +(document.querySelector('input[name="x"]:checked')?.value || 10);
     M.huella = await huellaDe();
+    if (S.postura) M.huella.postura = S.postura;
+    const tc = tecleoDe(); if (tc) M.huella.tecleo = tc;
     if (!n || !s || !M.llaves || M.enviado[M.ronda]) return;
     $('cEnviar').disabled = true; $('cEnviar').textContent = 'Cifrando…';
     M.nombre = n.slice(0, 16); guardar('cosecha-nom-' + sala, M.nombre);
-    const r = M.ronda, texto = s.slice(0, 70);
-    const paquete = r === 1 ? await sellarClasico(texto, M.llaves) : await sellarHibrido(texto, M.llaves);
+    const r = M.ronda, texto = s.slice(0, 70), borrado = borradoDe(texto);
+    const carga = JSON.stringify(borrado ? { s: texto, b: borrado } : { s: texto });
+    const paquete = r === 1 ? await sellarClasico(carga, M.llaves) : await sellarHibrido(carga, M.llaves);
     R.send('sec', { id, nombre: M.nombre, equipo: M.equipo, huella: M.huella, x, ronda: r, modo: r === 1 ? 'c' : 'h', paquete }, { qos: 1 });
     M.enviado[r] = true; M.secreto[r] = texto; M.x[r] = x;
-    guardar(`cosecha-env-${sala}-${r}`, '1'); guardar(`cosecha-sec-${sala}-${r}`, texto);
+    guardar(`cosecha-env-${sala}-${r}`, '1'); guardar(`cosecha-sec-${sala}-${r}`, texto); guardar(`cosecha-bor-${sala}-${r}`, borrado);
+    M.borrado[r] = borrado; S.batEnvio = bat(); S.salidas = []; S.movs = 0;
+    setTimeout(() => telemetria({}), 600);
     $('lTxt').textContent = (r === 1 ? 'X25519 + AES-256-GCM' : 'X25519 + ML-KEM-768 + AES-256-GCM') + ', calculado en tu celular.';
     $('cListo').className = 'listo' + (r === 2 ? ' pq' : '');
     $('lAlerta').hidden = true;
@@ -414,6 +598,7 @@ async function modoCelular(sala) {
     $('aDestino').textContent = d.destino + ' · servidor público';
     $('aBytes').textContent = num(d.bytes) + ' bytes';
     $('aHex').textContent = d.hexa + '…';
+    pintarRastro();
     const a = $('lAlerta'); a.hidden = false;
     gs?.fromTo(a, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: .5, delay: .6 });
     navigator.vibrate?.([30, 60, 30]);
@@ -425,7 +610,10 @@ async function modoCelular(sala) {
     document.body.classList.toggle('leido', d.res === 'leido');
     const s = M.secreto[d.ronda] || '';
     $('vAnio').textContent = `${d.z} · Q-Day`;
-    const q = $('vSecreto');
+    const q = $('vSecreto'), bo = $('vBorrado'), bor = M.borrado[d.ronda] || '';
+    bo.hidden = !(bor && d.res !== 'sellado');
+    $('vBorTxt').textContent = '“' + bor + '”';
+    $('cLibre').hidden = true;
     if (d.res === 'leido') {
       $('vTit').textContent = 'Tu secreto está en la pantalla';
       q.hidden = false; q.textContent = '“' + s + '”';

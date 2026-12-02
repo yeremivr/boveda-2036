@@ -63,7 +63,7 @@ export const bytes = p => Object.values(p).reduce((t, v) => t + deB64(v).length,
 export function valido(p, modo) {
   try {
     const L = s => deB64(s).length;
-    const base = L(p.e) === 32 && L(p.iv) === 12 && L(p.c) > 16 && L(p.c) <= 16 + 240;
+    const base = L(p.e) === 32 && L(p.iv) === 12 && L(p.c) > 16 && L(p.c) <= 16 + 480;
     return modo === 'h' ? base && L(p.kem) === 1088 : base && p.kem === undefined;
   } catch { return false; }
 }

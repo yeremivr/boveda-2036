@@ -42,7 +42,15 @@ Proyector:  https://yeremivr.github.io/boveda-2036/cosecha/
    bytes) y una ficha roja con su celular: modelo, Android, batería, red,
    pantalla, idioma y una "huella única". En su celular sale el mismo
    "registro de captura": lo visible en la red y lo leído sin pedir permiso.
-3. Q cierra el QR. Expón con la captura de fondo.
+3. Q cierra el QR. Expón con la captura de fondo. La columna "Ahora" muestra en vivo
+   lo que cada celular entrega sin pedir permiso: si está en la mano o sobre la
+   mesa (acelerómetro de Android; en iPhone no se usa) y su batería.
+3b. M = minuto libre. "Salgan de la página, escriban por WhatsApp a quien quieran
+   y vuelvan" (60 s). Cada fila pasa a "fuera de la página · 12 s" y, al volver,
+   sale una ficha: a qué hora salió, cuánto tardó, batería antes y después.
+   Al terminar (o con M otra vez) sale el resumen del minuto y la frase
+   "No leí sus mensajes... Solo me falta el contenido". No se lee nada de
+   WhatsApp: solo cuándo la página dejó de estar visible y cuándo volvió.
 4. Espacio = Q-Day. Primero sale el rumor viral del 29-nov-2026 («Una IA rompió
    RSA-2048», sin pruebas). Luego el año avanza a un Q-Day secreto entre 2028 y
    2030 (cambia en cada partida; nadie lo sabe antes). Los celulares laten en
@@ -53,12 +61,14 @@ Proyector:  https://yeremivr.github.io/boveda-2036/cosecha/
 6. F = cierre con el rumor, los datos reales (Gidney 2025, NIST IR 8547) y la
    pregunta final.
 
-Atajos: Q (QR) · Espacio (Q-Day) · 2 (ronda 2) · F (cierre) · B (+6 de práctica) · ↺ (reiniciar)
+Atajos: Q (QR) · M (minuto libre) · Espacio (Q-Day) · 2 (ronda 2) · F (cierre) · B (+6 de práctica) · ↺ (reiniciar)
 Moderación: clic en una fila para ocultarla antes del Q-Day.
 Plan B sin internet: B agrega participantes de práctica que cifran de verdad en la laptop.
 
 Real: X25519, ML-KEM-768, HKDF y AES-256-GCM en cada celular; el tráfico viaja
 por un servidor MQTT público (broker.emqx.io) donde cualquiera puede guardarlo.
 Los datos del celular los lee la página sin pedir permiso (no se toma la IP).
+El tecleo (ritmo, borrados) y lo que se borró antes de enviar viajan dentro del
+paquete cifrado; lo borrado solo lo ve su dueño en su celular tras el Q-Day.
 Simulado: el oráculo de Shor (como el experimento E4) y el año del Q-Day.
 El rumor es real como rumor: se hizo viral, pero nadie publicó los factores.

@@ -49,7 +49,7 @@ input,textarea{font:inherit;color:var(--ink);background:#060d22;border:1px solid
 
 /* captura */
 .captura{position:relative;background:#040916;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;font-size:clamp(12px,.95vw,15px)}
-.thead,.fila{display:grid;grid-template-columns:52px 92px minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.15fr) 150px 66px minmax(0,2.7fr);gap:12px;align-items:center;padding:0 16px}
+.thead,.fila{display:grid;grid-template-columns:44px 84px minmax(0,.9fr) minmax(0,1.15fr) minmax(0,1.3fr) minmax(0,.95fr) 140px 60px minmax(0,2.3fr);gap:12px;align-items:center;padding:0 16px}
 .thead{font:500 11px 'JetBrains Mono',monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;height:34px;border-bottom:1px solid var(--line);background:#071026}
 .der{text-align:right}
 .filas{--fila:36px;flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
@@ -194,3 +194,31 @@ body.leido .verAnio{color:#ffd0db}
 .aSub{margin:12px 0 6px;font:600 11px 'JetBrains Mono',monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
 .alerta dl+.aSub{border-top:1px solid rgba(255,176,32,.25);padding-top:10px}
 #aHuella dd:first-of-type{color:var(--ambar)}
+
+/* telemetría en vivo */
+.fila .vivo{font:clamp(11px,.8vw,13px) 'JetBrains Mono',monospace;color:var(--verde)}
+.fila .vivo.fuera{color:var(--ambar);animation:latido 1.2s ease-in-out infinite}
+@keyframes latido{50%{opacity:.45}}
+/* minuto libre */
+.minuto{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:7;display:flex;align-items:center;gap:22px;background:rgba(10,20,48,.97);border:1px solid var(--ambar);border-radius:16px;padding:12px 26px;box-shadow:0 20px 60px rgba(0,0,0,.6);max-width:min(900px,92vw)}
+.minuto b{font:600 clamp(40px,4vw,64px)/1 Oswald,sans-serif;color:var(--ambar);font-variant-numeric:tabular-nums}
+.minuto p{margin:0;font-size:clamp(15px,1.3vw,21px);line-height:1.35}
+.resumen{position:fixed;inset:0;z-index:8;background:rgba(3,6,15,.96);display:grid;place-items:center;padding:4vh 5vw}
+.rIn{max-width:1200px;width:100%}
+.rKick{font:600 13px 'JetBrains Mono',monospace;color:var(--ambar);text-transform:uppercase;letter-spacing:.14em;margin:0 0 18px}
+.rCifras{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.rCifras div{border:1px solid var(--line);border-radius:14px;padding:14px 18px;background:var(--panel)}
+.rCifras b{display:block;font:600 clamp(36px,4vw,64px)/1 Oswald,sans-serif}
+.rCifras small{font-size:.45em;color:var(--dim)}
+.rCifras div>span{color:var(--dim);font-size:clamp(13px,1vw,16px)}
+.rLista{list-style:none;margin:22px 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 30px}
+.rLista li{display:flex;gap:14px;align-items:baseline;border-bottom:1px solid rgba(26,42,82,.6);padding:6px 0;font-size:clamp(14px,1.1vw,18px)}
+.rLista .org{font-weight:600;min-width:7em}
+.rLista .mono{font-family:'JetBrains Mono',monospace;color:var(--ambar);font-size:.85em}
+.rGolpe{font:500 clamp(22px,2.3vw,38px)/1.25 Oswald,sans-serif;margin:8px 0 0;color:var(--ink)}
+.rGolpe b{color:var(--rojo);font-weight:600}
+/* celular */
+.libre{border:1px solid var(--ambar);background:rgba(255,176,32,.1);color:var(--ambar);border-radius:12px;padding:12px 14px;font-weight:600;animation:latido 1.6s ease-in-out infinite}
+#aRastro dd{color:var(--ambar)}
+.vBorrado{margin-top:18px;border-top:1px solid rgba(255,255,255,.2);padding-top:12px}
+.vBorrado p{margin:0 0 6px;font-size:14px;opacity:.85}
